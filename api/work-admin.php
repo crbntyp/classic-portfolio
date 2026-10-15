@@ -493,11 +493,15 @@ if ($action === 'add-project') {
     $status = 0;
     exec('/usr/bin/php ' . $script . ' --add ' . escapeshellarg($id) . ' 2>&1', $output, $status);
 
+    // On failure the script's own last line says why; without it, a Behance
+    // change and a bad link read the same.
+    $why = $output ? trim((string) end($output)) : '';
     jsonResponse([
         'success' => $status === 0,
         'message' => $status === 0
             ? ($known ? 'Refreshed. ' : 'Added. ') . trim(implode(' ', $output))
-            : 'Behance would not give up that project — check the link, then try again.',
+            : 'Behance would not give up that project — check the link, then try again.'
+                . ($why !== '' ? " ({$why})" : ''),
     ]);
 }
 

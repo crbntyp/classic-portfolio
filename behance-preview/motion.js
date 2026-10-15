@@ -259,7 +259,11 @@
     var mm = gsap.matchMedia();
     mm.add('(min-width: 861px)', function () {
       var hold = gsap.timeline({ defaults: { ease: 'none' } });
-      if (media) hold.to(media, { scale: 1.14, filter: 'brightness(0.45)' }, 0);
+      // Both ends stated: the computed filter is "none", which GSAP cannot
+      // interpolate from, so a bare .to() started at brightness(0) and the
+      // banner sat black until it had scrolled away.
+      if (media) hold.fromTo(media, { scale: 1, filter: 'brightness(1)' },
+        { scale: 1.14, filter: 'brightness(0.45)' }, 0);
       if (body) hold.to(body, { yPercent: -40, autoAlpha: 0 }, 0);
       if (back) hold.to(back, { autoAlpha: 0 }, 0);
       ScrollTrigger.create({

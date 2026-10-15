@@ -145,17 +145,36 @@ function fetchPage(string $url): ?string
      */
     $fresh = $url . (str_contains($url, '?') ? '&' : '?') . '_=' . time();
 
-    $command = sprintf(
-        '%s -s -L --max-time 40 --compressed %s %s',
-        escapeshellarg($binary),
-        $binary === 'curl' ? '-A ' . escapeshellarg(SYNC_UA) : '',
-        escapeshellarg($fresh)
-    );
+    $body = curlPage($binary, $fresh, null);
 
-    $body = shell_exec($command);
+    /*
+     * Since mid-September a project page first answers 403 with a stub that
+     * sets a js_challenge_value cookie and reloads. The value is in the stub in
+     * plain text and the reload is the same URL, so sending it straight back is
+     * the whole of what a browser does. The profile page is not challenged —
+     * which is why the scheduled sync carried on while adding a project failed.
+     */
+    if (is_string($body) && preg_match('/js_challenge_value=([0-9a-f]+)/', $body, $m)) {
+        $body = curlPage($binary, $fresh, 'js_challenge_value=' . $m[1]);
+    }
+
     // A refusal is a 3.7KB error page, so length is the cheapest way to tell a
     // real answer from a polite no.
     return (is_string($body) && strlen($body) > 100000) ? $body : null;
+}
+
+function curlPage(string $binary, string $url, ?string $cookie): ?string
+{
+    $command = sprintf(
+        '%s -s -L --max-time 40 --compressed %s %s %s',
+        escapeshellarg($binary),
+        $binary === 'curl' ? '-A ' . escapeshellarg(SYNC_UA) : '',
+        $cookie === null ? '' : '-H ' . escapeshellarg('Cookie: ' . $cookie),
+        escapeshellarg($url)
+    );
+
+    $body = shell_exec($command);
+    return is_string($body) ? $body : null;
 }
 
 function store(mysqli $db, string $key, $data): void
