@@ -7,3 +7,9 @@
     Order allow,deny
     Deny from all
 </FilesMatch>
+
+# blog-publish.php reads a Bearer token. Apache drops Authorization on the way
+# to PHP (FPM and CGI never see it), so hand it over explicitly.
+<IfModule mod_setenvif.c>
+    SetEnvIf Authorization "(.+)" HTTP_AUTHORIZATION=$1
+</IfModule>

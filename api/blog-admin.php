@@ -16,31 +16,7 @@ require_once __DIR__ . '/config.php';
 
 requireAuth();
 
-/** A slug is derived from the title unless one is given, and must be unique. */
-function makeSlug(mysqli $db, string $wanted, string $fallback, ?int $ignoreId): string
-{
-    $base = strtolower(trim(preg_replace('/[^a-z0-9]+/i', '-', $wanted !== '' ? $wanted : $fallback), '-'));
-    $base = mb_substr($base, 0, 200) ?: 'post';
-
-    $slug = $base;
-    $suffix = 2;
-    while (true) {
-        $sql = 'SELECT id FROM shrug_entries WHERE slug = ?' . ($ignoreId ? ' AND id <> ?' : '');
-        $stmt = $db->prepare($sql);
-        if ($ignoreId) {
-            $stmt->bind_param('si', $slug, $ignoreId);
-        } else {
-            $stmt->bind_param('s', $slug);
-        }
-        $stmt->execute();
-        if (!$stmt->get_result()->fetch_row()) {
-            return $slug;
-        }
-        // Taken — walk until it is not. Slugs are addresses; two posts cannot
-        // share one, and silently overwriting the other post is not an option.
-        $slug = $base . '-' . $suffix++;
-    }
-}
+// makeSlug() lives in config.php: blog-publish.php needs the same rule.
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $id = isset($_GET['id']) ? (int) $_GET['id'] : null;

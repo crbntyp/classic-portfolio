@@ -57,3 +57,33 @@ function jsonResponse($data, $code = 200) {
     echo json_encode($data);
     exit;
 }
+
+/**
+ * A post's slug is derived from the title unless one is given, and must be
+ * unique. Shared by blog-admin.php (the editor) and blog-publish.php (the
+ * scheduled writer), so both name posts by the same rule.
+ */
+function makeSlug(mysqli $db, string $wanted, string $fallback, ?int $ignoreId): string
+{
+    $base = strtolower(trim(preg_replace('/[^a-z0-9]+/i', '-', $wanted !== '' ? $wanted : $fallback), '-'));
+    $base = mb_substr($base, 0, 200) ?: 'post';
+
+    $slug = $base;
+    $suffix = 2;
+    while (true) {
+        $sql = 'SELECT id FROM shrug_entries WHERE slug = ?' . ($ignoreId ? ' AND id <> ?' : '');
+        $stmt = $db->prepare($sql);
+        if ($ignoreId) {
+            $stmt->bind_param('si', $slug, $ignoreId);
+        } else {
+            $stmt->bind_param('s', $slug);
+        }
+        $stmt->execute();
+        if (!$stmt->get_result()->fetch_row()) {
+            return $slug;
+        }
+        // Taken — walk until it is not. Slugs are addresses; two posts cannot
+        // share one, and silently overwriting the other post is not an option.
+        $slug = $base . '-' . $suffix++;
+    }
+}
