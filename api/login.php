@@ -45,7 +45,7 @@ if (!$user || !password_verify($password, $user['password'])) {
 }
 
 session_regenerate_id(true);
-$_SESSION['user_id'] = $user['id'];
-$_SESSION['username'] = $user['username'];
+// Not `user_id`: other apps on this domain read that as one of their own users.
+$_SESSION['portfolio_admin'] = $user['id'];
 
 jsonResponse(['success' => true, 'username' => $user['username']]);

@@ -39,8 +39,13 @@ $mysqli->set_charset('utf8mb4');
 
 header('Content-Type: application/json');
 
+/*
+ * Every PHP app on crbntyp.com shares one session, so the key has to be ours
+ * alone. This used to check `user_id`, which trckr also sets, for anyone with a
+ * Google account. Only login.php may set `portfolio_admin`.
+ */
 function requireAuth() {
-    if (!isset($_SESSION['user_id'])) {
+    if (!isset($_SESSION['portfolio_admin'])) {
         http_response_code(401);
         echo json_encode(['success' => false, 'message' => 'Unauthorized']);
         exit;
