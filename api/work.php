@@ -24,10 +24,17 @@ $rows = $mysqli->query(
 );
 
 $items = [];
+// Client work: a picture and a line each, with no page of its own.
+$clients = [];
 while ($row = $rows->fetch_assoc()) {
     // One banner does both jobs, the card and the project page. Without one, a
     // project has a cover for each.
     $banner = $row['banner_url'] ?: null;
+
+    if ($row['source'] === 'client') {
+        $clients[] = ['name' => $row['title'], 'intro' => $row['intro'], 'cover' => $banner];
+        continue;
+    }
 
     $items[] = [
         'source' => $row['source'],
@@ -68,4 +75,4 @@ while ($row = $rows->fetch_assoc()) {
     $categories[] = $row;
 }
 
-jsonResponse(['categories' => $categories, 'items' => $items]);
+jsonResponse(['categories' => $categories, 'items' => $items, 'clients' => $clients]);

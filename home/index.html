@@ -323,6 +323,9 @@
     align-items: baseline;
     gap: 12px;
     margin: 0 0 20px;
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
   }
   .section-rule::after {
     content: '';
@@ -337,6 +340,15 @@
     gap: 28px;
     margin-bottom: 56px;
   }
+  /* Smaller than the work above it: five across, two on a phone. */
+  .grid.is-clients {
+    grid-template-columns: repeat(auto-fill, minmax(min(220px, 44%), 1fr));
+    gap: 28px 20px;
+    padding: 0;
+    list-style: none;
+  }
+  .is-clients .cover { aspect-ratio: 800 / 557; }
+  .client-line { font-size: 12px; line-height: 1.5; color: var(--dim); }
 
   .card {
     display: flex;
@@ -361,7 +373,7 @@
     transition: transform 0.2s ease, box-shadow 0.2s ease;
   }
   .cover.is-empty { border: 1px solid var(--line); }
-  .card:hover .cover {
+  a.card:hover .cover {
     transform: translateY(-3px);
     /* Outside the box, so it never sits over the artwork. */
     box-shadow: 0 0 0 1px var(--line-strong), 0 12px 26px rgba(0, 0, 0, 0.4);
@@ -1487,10 +1499,23 @@ function card(project) {
 let tagFilter = null;
 let showAllTags = false;
 
+/* Client work is a picture and a line. There is no page behind it, so it is not
+   a link and does not lift like one. */
+const clientCard = (client) => `
+    <li class="card">
+      <span class="cover${client.cover ? '' : ' is-empty'}">
+        ${client.cover ? `<img src="${escape(client.cover)}" alt="" loading="lazy">` : ''}
+      </span>
+      <span class="meta">
+        <span class="name">${escape(client.name)}</span>
+        ${client.intro ? `<span class="client-line">${escape(client.intro)}</span>` : ''}
+      </span>
+    </li>`;
+
 async function routeWork() {
   // Both at once: the settings carry the heading, the work carries the grid,
   // and neither waits on the other.
-  const [{ items: all }, { heads }] = await Promise.all([work(), site()]);
+  const [{ items: all, clients = [] }, { heads }] = await Promise.all([work(), site()]);
 
   /*
    * One grid, in the order set in the admin — no category headings. The work
@@ -1532,6 +1557,11 @@ async function routeWork() {
 
     <div class="grid">${shown.map(card).join('')}</div>
     ${shown.length ? '' : '<p class="lede">Nothing tagged that.</p>'}
+    ${clients.length && !tagFilter ? `
+      <section aria-labelledby="clients">
+        <h2 class="section-rule" id="clients">Clients</h2>
+        <ul class="grid is-clients">${clients.map(clientCard).join('')}</ul>
+      </section>` : ''}
   </div>`;
 
   view.querySelectorAll('[data-tag]').forEach((chip) => {
