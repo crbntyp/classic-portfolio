@@ -16,10 +16,10 @@ ensureWorkTable($mysqli);
 ensureCategories($mysqli);
 
 $rows = $mysqli->query(
-    'SELECT source, source_ref, title, subtitle, url, cover_url, cover_large_url, accent,
+    'SELECT source, source_ref, old_ref, title, subtitle, url, cover_url, cover_large_url, accent,
             published_at, banner_url, intro, features, live_url, kind, sort_order, tags
      FROM work_items
-     WHERE visible = 1
+     WHERE visible = 1 OR ' . (showingDrafts() ? 'source = "work"' : '0') . '
      ORDER BY sort_order ASC, published_at DESC, title ASC'
 );
 
@@ -33,6 +33,8 @@ while ($row = $rows->fetch_assoc()) {
         'source' => $row['source'],
         // What the address and project.php both know it by.
         'id' => $row['source_ref'],
+        // Its number from before, so an old link still finds it.
+        'oldId' => $row['old_ref'],
         'name' => $row['title'],
         'subtitle' => $row['subtitle'],
         // About the work done. It leads a project page.

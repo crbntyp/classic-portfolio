@@ -598,8 +598,7 @@
   .fact-value { font-size: 13px; line-height: 1.5; }
 
   /*
-   * What the thing actually does. Written here rather than synced — Behance has
-   * no field for it — so it is absent on everything nobody has written it for,
+   * What the thing actually does. It is absent on everything nobody has written it for,
    * which is most of the illustration work.
    *
    * Set as a numbered specification rather than a bulleted list: the page is
@@ -694,7 +693,7 @@
   /*
    * A justified row. flex-basis: 0 with a growth factor per item is what makes
    * every picture come out the same height while keeping its own proportions —
-   * the widths divide up in the ratio Behance recorded, and the heights follow.
+   * the widths divide up in the ratio stored with each picture, and the heights follow.
    */
   .collection { display: flex; gap: 12px; align-items: flex-start; }
   /* Rows of one block sit closer to each other than separate modules do —
@@ -748,7 +747,7 @@
     display: block;
   }
   /*
-   * A Behance text module is never an essay. Every one of them across the whole
+   * A text block here is never an essay. Every one of them across the whole
    * portfolio is a line or two — a title and a subtitle, or a sentence saying
    * what the pictures below are — so it is closer to a caption for the run than
    * to prose, and it is set as one.
@@ -1405,7 +1404,9 @@ const icons = {
   right: svg('<path d="m10 6 6 6-6 6"/>'),
 };
 
-const API = '/portfolio/api/work.php';
+// crbntyp.com/?draft shows hidden projects too, to whoever is signed in to the admin.
+const DRAFT = new URLSearchParams(location.search).has('draft') ? 'draft&' : '';
+const API = `/portfolio/api/work.php?${DRAFT}`;
 const PROJECT_API = '/portfolio/api/project.php';
 const monthYear = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric' });
 
@@ -1521,8 +1522,11 @@ async function routeWork() {
 
 async function routeProject(id) {
   const all = await projects();
-  const index = all.findIndex((p) => String(p.id) === String(id));
+  const index = all.findIndex((p) => p.id === id || p.oldId === id);
   const summary = all[index];
+  // Projects used to be numbers in the address. An old link still lands, and
+  // the address becomes the one worth copying.
+  if (summary && summary.id !== id) history.replaceState(null, '', `#/project/${summary.id}`);
   if (!summary) {
     view.innerHTML = `<div class="wrap"><a class="back" href="#/work">${icons.left} All work</a>
       <div class="empty">No project with that id.</div></div>`;
@@ -1538,7 +1542,7 @@ async function routeProject(id) {
   // still a page, just a shorter one.
   let detail = null;
   try {
-    const res = await fetch(`${PROJECT_API}?id=${encodeURIComponent(id)}`);
+    const res = await fetch(`${PROJECT_API}?${DRAFT}id=${encodeURIComponent(id)}`);
     if (res.ok) detail = (await res.json()).data;
   } catch { /* the summary is enough to render something honest */ }
 
@@ -1779,8 +1783,7 @@ async function routePost(slug) {
     </div>` : '';
 
   // post.content is this site's own HTML, written through its own admin, so it
-  // goes in as markup. Anything arriving from Behance is cut back to an
-  // allowlist server-side before it gets near here.
+  // goes in as markup.
   /*
    * The rest of the writing, beside the piece you are reading. A post used to
    * be one narrow column with the whole right half of the screen empty — and
@@ -1803,8 +1806,7 @@ async function routePost(slug) {
     </div>` : '';
 
   // post.content is this site's own HTML, written through its own admin, so it
-  // goes in as markup. Anything arriving from Behance is cut back to an
-  // allowlist server-side before it gets near here.
+  // goes in as markup.
   view.innerHTML = `<div class="wrap">
     <a class="back" href="#/undo-stack">${icons.left} The Undo Stack</a>
     <div class="page-head">
@@ -1966,15 +1968,15 @@ site().then(({ socials }) => {
   Motion (motion.js), on self-hosted GSAP and Lenis — no third-party request,
   and the page works identically without any of it. Deferred, so none of this
   holds up the first render. Absolute paths so the copy served at the root and
-  the one under /behance-preview/ load the same files.
+  the one under /home/ load the same files.
 -->
-<script src="/behance-preview/vendor/gsap.min.js" defer></script>
-<script src="/behance-preview/vendor/ScrollTrigger.min.js" defer></script>
-<script src="/behance-preview/vendor/SplitText.min.js" defer></script>
-<script src="/behance-preview/vendor/ScrambleTextPlugin.min.js" defer></script>
-<script src="/behance-preview/vendor/Flip.min.js" defer></script>
-<script src="/behance-preview/vendor/lenis.min.js" defer></script>
-<script src="/behance-preview/motion.js" defer></script>
+<script src="/home/vendor/gsap.min.js" defer></script>
+<script src="/home/vendor/ScrollTrigger.min.js" defer></script>
+<script src="/home/vendor/SplitText.min.js" defer></script>
+<script src="/home/vendor/ScrambleTextPlugin.min.js" defer></script>
+<script src="/home/vendor/Flip.min.js" defer></script>
+<script src="/home/vendor/lenis.min.js" defer></script>
+<script src="/home/motion.js" defer></script>
 
 <!-- stts Analytics -->
 <script src="/stts/tracker/stts.min.js" data-site="portfolio" async defer></script>

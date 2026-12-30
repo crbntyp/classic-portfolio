@@ -4,16 +4,15 @@
  * dates, tags, covers and case studies are written here, in the admin, and
  * nothing outside this database overwrites them.
  *
- * It used to be half a table. Until December 2026 the work was pulled from
- * Behance and this held only what Behance had no field for. The rows that came
- * from there keep their Behance number as source_ref, because that number is
- * in every link to them.
+ * Projects that had a number in their address before they had a name keep it as
+ * old_ref, because that number is in every link anyone made to them.
  *
  *   source      "work" for everything on the site, "client" for the archive
  *   source_ref  the id in the address: #/project/<source_ref>
+ *   old_ref     what the id used to be, where it was something else
  *   modules     the case study, as JSON: text, image, collection and video
  *               blocks in the order they appear
- *   payload     what Behance last sent, kept for the record and read by nothing
+ *   payload     what the old site said about a client project, in full
  */
 
 function ensureWorkTable(mysqli $db): void
@@ -26,6 +25,7 @@ function ensureWorkTable(mysqli $db): void
 
         source       VARCHAR(16) NOT NULL,
         source_ref   VARCHAR(64) NOT NULL,
+        old_ref      VARCHAR(64) NULL,
 
         title        VARCHAR(255) NOT NULL,
         subtitle     VARCHAR(500) NULL,
@@ -49,7 +49,6 @@ function ensureWorkTable(mysqli $db): void
         sort_order   INT NOT NULL DEFAULT 0,
 
         synced_at    INT NULL,
-        gone_at      INT NULL,
         created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
         UNIQUE KEY source_item (source, source_ref),
@@ -65,6 +64,9 @@ function ensureWorkTable(mysqli $db): void
             if ($row['Field'] === 'source' && str_starts_with($row['Type'], 'enum')) {
                 $db->query('ALTER TABLE work_items MODIFY source VARCHAR(16) NOT NULL');
             }
+        }
+        if (!in_array('old_ref', $columns, true)) {
+            $db->query('ALTER TABLE work_items ADD COLUMN old_ref VARCHAR(64) NULL AFTER source_ref');
         }
         if (!in_array('cover_large_url', $columns, true)) {
             $db->query('ALTER TABLE work_items ADD COLUMN cover_large_url VARCHAR(500) NULL AFTER cover_url');
@@ -83,9 +85,6 @@ function ensureWorkTable(mysqli $db): void
         }
         if (!in_array('features', $columns, true)) {
             $db->query('ALTER TABLE work_items ADD COLUMN features TEXT NULL AFTER intro');
-        }
-        if (!in_array('gone_at', $columns, true)) {
-            $db->query('ALTER TABLE work_items ADD COLUMN gone_at INT NULL AFTER synced_at');
         }
         $migrated = true;
     }
@@ -114,9 +113,7 @@ function ensureCategories(mysqli $db): void
 }
 
 /*
- * Renaming a tag without being able to rename it on Behance: the raw tag stays
- * exactly as it arrived, and this says what to call it here. Same split as a
- * banner over a cover — the sync owns the value, the admin owns the display.
+ * What to call a tag here, where that differs from how it is stored.
  */
 function ensureTagLabels(mysqli $db): void
 {
@@ -140,7 +137,7 @@ function tagLabels(mysqli $db): array
 }
 
 /**
- * Tags arrive from Behance in whatever case they were typed — mostly lower.
+ * Tags are stored in whatever case they were typed — mostly lower.
  * Title casing them by hand would flatten the ones that carry their own
  * capitals, so a word that already has some is left exactly as it is, and the
  * acronyms are named rather than guessed at: "ux" is not "Ux".
@@ -164,7 +161,7 @@ function titleTag(string $tag): string
             return $acronyms[$lower];
         }
         /*
-         * SHOUTING is not capitalisation. Behance tags arrive however they
+         * SHOUTING is not capitalisation. Tags are kept however they
          * were typed, and "ILLUSTRATION" next to "Design" reads as a mistake —
          * so an all-caps word longer than an acronym is title cased, while
          * anything with its own internal capitals is left alone (SoundCloud,
@@ -204,6 +201,15 @@ function splitLines(?string $text): array
     return array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', $text))));
 }
 
+/**
+ * Whether to include hidden projects: only when asked, and only for someone
+ * signed in to the admin. It is how a draft is seen as a page before it is one.
+ */
+function showingDrafts(): bool
+{
+    return isset($_GET['draft'], $_SESSION['portfolio_admin']);
+}
+
 /** The category slugs currently allowed, in the order the admin put them. */
 function categorySlugs(mysqli $db): array
 {
@@ -216,49 +222,9 @@ function categorySlugs(mysqli $db): array
 }
 
 /**
- * Anything from Behance that was not in the latest pull. Republishing a project
- * gives it a new id, so the old one lingers for ever otherwise — which is how
- * a renamed project ends up on the site twice, one of them a dead link.
- *
- * Hidden and flagged rather than deleted: it may carry a banner, an intro and a
- * position that took effort, and a project can come back.
- */
-function markMissing(mysqli $db, array $seenRefs): int
-{
-    if (!$seenRefs) {
-        return 0;   // An empty list means a failed fetch, not an empty profile.
-    }
-
-    $in = implode(',', array_fill(0, count($seenRefs), '?'));
-    $types = str_repeat('s', count($seenRefs));
-
-    $stmt = $db->prepare(
-        "UPDATE work_items SET visible = 0, gone_at = COALESCE(gone_at, UNIX_TIMESTAMP())
-         WHERE source = 'behance' AND source_ref NOT IN ({$in})"
-    );
-    $stmt->bind_param($types, ...$seenRefs);
-    $stmt->execute();
-    $marked = $stmt->affected_rows;
-
-    /*
-     * Anything that came back is shown again as well as unflagged — but only
-     * where gone_at was set, so this can never override a deliberate hide. The
-     * flag is what tells the two apart.
-     */
-    $stmt = $db->prepare(
-        "UPDATE work_items SET gone_at = NULL, visible = 1
-         WHERE source = 'behance' AND gone_at IS NOT NULL AND source_ref IN ({$in})"
-    );
-    $stmt->bind_param($types, ...$seenRefs);
-    $stmt->execute();
-
-    return $marked;
-}
-
-/**
- * Write what a pull found, leaving everything the admin owns alone. The column
- * list in the UPDATE is deliberately short: anything not named here survives a
- * sync, which is how a banner or a hidden flag outlives the next pull.
+ * Write an imported row, leaving everything the admin owns alone. The column list
+ * in the UPDATE is deliberately short: anything not named here survives a second
+ * import, which is how a banner or a hidden flag outlives one.
  */
 function upsertSyncedItem(mysqli $db, array $item): void
 {

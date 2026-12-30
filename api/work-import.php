@@ -1,12 +1,12 @@
 <?php
 /*
  * Brings the client work into work_items — the 38 rows that have been sitting
- * in `projects` since the old site, none of which is on Behance.
+ * in `projects` since the old site.
  *
  *   php work-import.php
  *
- * Safe to run twice: it upserts on (source, source_ref) and, like a Behance
- * pull, leaves the admin-owned columns alone. The original table is not
+ * Safe to run twice: it upserts on (source, source_ref) and
+ * leaves the admin-owned columns alone. The original table is not
  * touched, so this is reversible by deleting the imported rows.
  */
 

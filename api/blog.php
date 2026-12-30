@@ -5,8 +5,7 @@
  *   GET blog.php              every published post, newest first
  *   GET blog.php?slug=<slug>  one post, with its body
  *
- * Unlike the work, this lives in this site's own database rather than on
- * Behance — it is written here, so it belongs here. The table is still called
+ * The table is still called
  * shrug_entries: renaming a live table with real rows in it buys nothing, and
  * what a section is called on screen is not the schema's business.
  */

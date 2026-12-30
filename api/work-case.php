@@ -20,8 +20,8 @@ const WORK_SMALL = 900;
 
 /*
  * How wide a row of a set is. A square is 260 units, so five to a row; the
- * numbers are the ones these sets were laid out with on Behance, kept so a set
- * edited here packs the way it always did.
+ * numbers are the ones the first sets were laid out with, kept so a set edited
+ * here packs the way it always did.
  */
 const SET_ROW = 1300;
 const SET_UNIT = 260;
@@ -161,7 +161,7 @@ function workRef(mysqli $db, string $title): string
     ), ENT_NOQUOTES, 'UTF-8');
     $base = trim(substr(strtolower(trim(preg_replace('/[^a-z0-9]+/i', '-', $plain), '-')), 0, 56), '-') ?: 'project';
     $ref = $base;
-    $stmt = $db->prepare('SELECT 1 FROM work_items WHERE source_ref = ?');
+    $stmt = $db->prepare('SELECT 1 FROM work_items WHERE ? IN (source_ref, old_ref)');
     for ($n = 2; ; $n++) {
         $stmt->bind_param('s', $ref);
         $stmt->execute();
@@ -211,7 +211,8 @@ function storeWorkImage(string $path, string $ref): array
     if (!is_dir($dir . '/small') && !@mkdir($dir . '/small', 0755, true)) {
         throw new RuntimeException('The uploads directory could not be written to.');
     }
-    $name = bin2hex(random_bytes(8)) . '.webp';
+    // Named for what is in it, so the same picture sent twice is one file.
+    $name = substr(sha1_file($path), 0, 16) . '.webp';
     $size = [];
     foreach ([WORK_LARGE => '', WORK_SMALL => 'small/'] as $max => $sub) {
         $copy = imagesx($image) > $max ? imagescale($image, $max, -1, IMG_BICUBIC) : $image;

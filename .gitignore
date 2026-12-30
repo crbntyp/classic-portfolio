@@ -26,8 +26,9 @@ dist-ssr
 *.sln
 *.sw?
 
-# Full-size artwork saved from Behance (1.3 GB), kept on the Work drive only
+# Full-size artwork of every project (1.3 GB), kept on the Work drive only
 _originals/
 _web/
 _upload/
 _mock/
+_drafts/
