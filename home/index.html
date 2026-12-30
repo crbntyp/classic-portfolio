@@ -15,7 +15,7 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%230e0f12'/%3E%3Crect%20x='7'%20y='12'%20width='18'%20height='3'%20rx='1.5'%20fill='%23ecedea'/%3E%3Crect%20x='7'%20y='18'%20width='11'%20height='3'%20rx='1.5'%20fill='%237b828d'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Azeret+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Azeret+Mono:wght@400;500&family=Space+Grotesk:wght@500&display=swap" rel="stylesheet">
 <style>
   /* No Britanica — the mark is outlines now. */
 
@@ -280,6 +280,33 @@
     line-height: 1.05;
     margin: 12px 0 0;
   }
+
+  /*
+   * The front page's line, its first sentence cut across the middle the way
+   * the mark is. Two copies of the words in one cell, each showing its own
+   * half at the same percentage, so whatever face has loaded the two always
+   * add up to the whole word.
+   */
+  h1.is-split {
+    font-family: "Space Grotesk", var(--font);
+    font-size: clamp(32px, 6.6vw, 92px);
+    font-weight: 500;
+    letter-spacing: -0.045em;
+    line-height: 1;
+    margin-top: 22px;
+  }
+  .is-split > span { display: block; white-space: nowrap; }
+  .is-split > .cut { display: grid; }
+  .cut > span { grid-area: 1 / 1; }
+  .cut-top { clip-path: inset(-20% -20% 45% -20%); }
+  .cut-low { clip-path: inset(55% -20% -30% -20%); transform: translate(0.24em, 0.1em); }
+  /* It parts once, on arrival. Filtering redraws the page and must not replay it. */
+  .is-parting .cut-low { animation: part 0.9s cubic-bezier(0.7, 0, 0.15, 1) 0.5s backwards; }
+  @keyframes part { from { transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .is-parting .cut-low { animation: none; } }
+  /* Room for the half that dropped. */
+  .cut + span { margin-top: 0.12em; }
+  .is-split + .lede { margin-top: 30px; }
 
   .lede {
     color: var(--dim);
@@ -1800,6 +1827,23 @@ async function routePost(slug) {
  */
 const HEAD_LABEL = { work: 'Work', writing: 'The Undo Stack', about: 'About' };
 
+/*
+ * The front page's title, split when it is two sentences and the first is
+ * short enough to hold one line on a phone. Anything else written in the admin
+ * is set as an ordinary heading. The words are read out once, from the label.
+ */
+let parted = false;
+function splitTitle(title) {
+  const [, first, rest] = title.match(/^(.{1,22}?[.!?])\s+(.{1,22})$/) ?? [];
+  if (!first) return `<h1>${escape(title)}</h1>`;
+  const arriving = !parted;
+  parted = true;
+  return `<h1 class="is-split${arriving ? ' is-parting' : ''}" aria-label="${escape(title)}">
+        <span class="cut" aria-hidden="true"><span class="cut-top">${escape(first)}</span><span class="cut-low">${escape(first)}</span></span>
+        <span aria-hidden="true">${escape(rest)}</span>
+      </h1>`;
+}
+
 function pageHead(heads, page, fallback) {
   const set = heads?.[page];
   const title = set?.title?.trim() || fallback.title;
@@ -1808,7 +1852,7 @@ function pageHead(heads, page, fallback) {
   return `
     <div class="page-head">
       <span class="stencil">${escape(HEAD_LABEL[page] ?? page)}</span>
-      <h1>${escape(title)}</h1>
+      ${page === 'work' ? splitTitle(title) : `<h1>${escape(title)}</h1>`}
       ${lede ? `<p class="lede">${escape(lede)}</p>` : ''}
     </div>`;
 }

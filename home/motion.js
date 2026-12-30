@@ -130,7 +130,11 @@
   function heading(tl, head, at) {
     if (!head) return;
     scramble(tl, one('.stencil', head), at);
-    riseWords(tl, one('h1', head), at + 0.05);
+    // The front page's line is two halves of the same words and parts by itself
+    // in CSS. Splitting it into words would rebuild it halfway through.
+    var h1 = one('h1', head);
+    if (h1 && h1.classList.contains('is-split')) liftIn(tl, [h1], at + 0.05);
+    else riseWords(tl, h1, at + 0.05);
     riseLines(tl, one('.lede', head), at + 0.3);
     liftIn(tl, all('.btn-row > *', head), at + 0.45, 0.06);
   }
