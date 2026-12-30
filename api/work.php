@@ -1,7 +1,7 @@
 <?php
 /*
- * The work, as the site reads it: Behance and client projects in one list,
- * ordered and filtered the way the admin left them.
+ * The work, as the site reads it: one list, ordered and filtered the way the
+ * admin left it.
  *
  * Only visible rows come out. Ordering is the admin's sort_order first, then
  * newest published, then title — so an item nobody has ordered still lands
@@ -16,8 +16,8 @@ ensureWorkTable($mysqli);
 ensureCategories($mysqli);
 
 $rows = $mysqli->query(
-    'SELECT source, source_ref, title, subtitle, url, cover_url, accent,
-            published_at, banner_url, intro, features, live_url, kind, sort_order, payload, tags
+    'SELECT source, source_ref, title, subtitle, url, cover_url, cover_large_url, accent,
+            published_at, banner_url, intro, features, live_url, kind, sort_order, tags
      FROM work_items
      WHERE visible = 1
      ORDER BY sort_order ASC, published_at DESC, title ASC'
@@ -25,39 +25,31 @@ $rows = $mysqli->query(
 
 $items = [];
 while ($row = $rows->fetch_assoc()) {
-    $payload = $row['payload'] ? json_decode($row['payload'], true) : [];
-
-    // A banner set in the admin wins over whatever the source supplied — that
-    // is the point of it, and it is the only image client work has.
+    // One banner does both jobs, the card and the project page. Without one, a
+    // project has a cover for each.
     $banner = $row['banner_url'] ?: null;
 
     $items[] = [
         'source' => $row['source'],
-        // Behance items are addressed by their project id, which is what a
-        // project page needs to fetch its case study.
+        // What the address and project.php both know it by.
         'id' => $row['source_ref'],
         'name' => $row['title'],
         'subtitle' => $row['subtitle'],
-        // Written here, about the work done — it leads a project page ahead of
-        // anything Behance had to say.
+        // About the work done. It leads a project page.
         'intro' => $row['intro'],
         // One per line as written, a list by the time it gets here. Empty for
         // everything that is not an app, which is why the panel can be absent.
         'features' => splitLines($row['features']),
-        'slug' => $payload['slug'] ?? null,
         'url' => $row['url'],
-        'cover' => $banner ?: ($payload['cover'] ?? $row['cover_url']),
-        'coverLarge' => $banner ?: ($payload['coverLarge'] ?? $row['cover_url']),
+        'cover' => $banner ?: $row['cover_url'],
+        'coverLarge' => $banner ?: ($row['cover_large_url'] ?: $row['cover_url']),
         'hasOwnBanner' => (bool) $banner,
         'accent' => $row['accent'],
         'liveUrl' => $row['live_url'],
         'kind' => $row['kind'],
-        // Epoch, the way the front end already reads Behance dates.
+        // Epoch, which is what the front end formats.
         'published' => $row['published_at'] ? strtotime($row['published_at']) : null,
-        'views' => $payload['views'] ?? 0,
-        // Renamed where the admin renamed them, and dropped where it hid them.
-        // Behance drives these. Title cased on the way out, and nothing here
-        // overrides them — the tag on the project is the tag on the site.
+        // Title cased on the way out, so they can be typed any way.
         'tags' => array_map('titleTag', splitTags($row['tags'])),
     ];
 }

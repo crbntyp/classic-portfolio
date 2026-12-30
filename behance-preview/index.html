@@ -1379,16 +1379,14 @@
 })();
 
 /*
- * Preview of the crbntyp portfolio. Work comes from Behance via the site's own
- * cache — nothing about a project is typed here. Routing is on the hash so this
- * stays a single static file until it is folded into the React app.
+ * The crbntyp portfolio. Work comes from this site's own database, written in
+ * the admin — nothing about a project is typed here. Routing is on the hash so
+ * this stays a single static file.
  */
 
 /*
- * The work comes from work.php, not straight from the Behance cache: that is
- * the endpoint that knows what the admin decided — what to show, in what
- * order, under what banner, and which of it is an app. behance.php is still
- * what serves a single project's case study.
+ * work.php is the list: what to show, in what order, under what banner.
+ * project.php is one project's case study.
  */
 /*
  * crbntyp icons: inline, stroke based, currentColor, no dependency. Drawn on a
@@ -1400,27 +1398,20 @@ const svg = (paths, size = 12) =>
         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
         aria-hidden="true">${paths}</svg>`;
 
-/* A brand mark is a shape, not a line drawing, so it is filled rather than stroked. */
-const mark = (paths, size = 13) =>
-  `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24"
-        fill="currentColor" aria-hidden="true">${paths}</svg>`;
-
 const icons = {
   // A window with an arrow leaving it, rather than a bare ↗.
   external: svg('<path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/><path d="M15 4h5v5"/><path d="M11 13 20 4"/>'),
   left: svg('<path d="m14 6-6 6 6 6"/>'),
   right: svg('<path d="m10 6 6 6-6 6"/>'),
-  behance: mark('<path d="M7.8 5.7c.59 0 1.12.05 1.6.16.49.1.9.27 1.25.5.34.24.61.55.8.94.19.39.28.87.28 1.45 0 .62-.14 1.13-.42 1.55-.28.41-.7.75-1.25 1.01.75.22 1.32.6 1.69 1.15.37.55.56 1.2.56 1.98 0 .62-.12 1.15-.36 1.61-.24.45-.56.82-.97 1.11-.41.29-.88.5-1.41.64-.51.13-1.04.2-1.59.2H0V5.7h7.8Zm-.46 4.98c.48 0 .88-.12 1.19-.35.31-.23.46-.61.46-1.13 0-.29-.05-.53-.16-.72a.94.94 0 0 0-.42-.43 1.7 1.7 0 0 0-.6-.21 4.3 4.3 0 0 0-.7-.06H3.44v2.9h3.9Zm.16 5.27c.27 0 .52-.02.76-.08.24-.5.46-.14.64-.26.18-.12.33-.28.44-.49.1-.2.16-.46.16-.78 0-.61-.17-1.05-.52-1.32-.35-.26-.8-.4-1.37-.4H3.44v3.33H7.5ZM17 16.42c.47.45 1.14.68 2.01.68.63 0 1.17-.16 1.62-.47.45-.32.73-.65.84-1h2.47c-.4 1.23-1 2.11-1.82 2.64-.82.53-1.81.8-2.97.8-.81 0-1.54-.13-2.19-.39a4.8 4.8 0 0 1-1.65-1.11 5 5 0 0 1-1.05-1.72 6.4 6.4 0 0 1-.37-2.2c0-.77.13-1.49.38-2.16.25-.66.61-1.24 1.08-1.73a4.9 4.9 0 0 1 1.66-1.15c.65-.28 1.36-.42 2.15-.42.88 0 1.64.17 2.29.51.64.34 1.17.8 1.59 1.37.41.57.71 1.23.89 1.97.18.73.25 1.5.19 2.31h-7.51c0 .83.28 1.62.75 2.07Zm3.53-5.6c-.37-.4-1.01-.63-1.77-.63-.5 0-.91.09-1.24.26-.33.17-.59.38-.79.63a2.2 2.2 0 0 0-.42.79c-.8.28-.12.53-.14.76h4.65a2.6 2.6 0 0 0-.69-1.7ZM15.2 6.66h5.81v1.41H15.2V6.66Z"/>'),
 };
 
 const API = '/portfolio/api/work.php';
-const PROJECT_API = '/portfolio/api/behance.php';
+const PROJECT_API = '/portfolio/api/project.php';
 const monthYear = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric' });
 
 /*
- * Where a project actually runs is the one thing Behance cannot say — a project
- * has no field for "and it is live over here". It is set per item in the admin
- * and arrives as liveUrl, so publishing an app no longer means editing this file.
+ * Where a project actually runs. It is set per item in the admin and arrives
+ * as liveUrl, so publishing an app no longer means editing this file.
  */
 const liveFor = (project) => project.liveUrl
   ? { path: project.liveUrl, label: project.name }
@@ -1481,7 +1472,7 @@ async function routeWork() {
   const shown = tagFilter ? all.filter((p) => (p.tags ?? []).includes(tagFilter)) : all;
 
   /*
-   * Behance produces a lot of tags — around sixty across a dozen projects, and
+   * There are a lot of tags — around sixty across a dozen projects, and
    * most of them used exactly once. All of them in a row is not a filter, it
    * is a wall, and a tag that matches one project tells you nothing you could
    * not see from the grid. So the row is the ones that actually group things,
@@ -1543,44 +1534,38 @@ async function routeProject(id) {
     ? new Date(summary.published * 1000).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
     : '';
 
-  // The case study is fetched per project and cached server-side; a project
-  // that has not synced yet still gets a page, just a shorter one.
+  // The case study is fetched per project. If it cannot be read the page is
+  // still a page, just a shorter one.
   let detail = null;
   try {
-    const res = await fetch(`${PROJECT_API}?project=${encodeURIComponent(id)}`);
+    const res = await fetch(`${PROJECT_API}?id=${encodeURIComponent(id)}`);
     if (res.ok) detail = (await res.json()).data;
   } catch { /* the summary is enough to render something honest */ }
 
-  /*
-   * Behance has a description field and a first text module, and people fill in
-   * one or the other. Whichever carries the words becomes the standfirst, and
-   * it is then dropped from the body so the page does not say it twice.
-   */
   let modules = detail?.modules ?? [];
 
   /*
-   * What you wrote here wins, and it *replaces* rather than joins. Behance's
-   * own opening text block is the thing being replaced, so it comes out of the
-   * body too — otherwise the page says the same thing twice, once in your
-   * words at the top and once in theirs halfway down.
+   * A project opens with its intro. Where one was written, a case study that
+   * begins with text was the older version of the same opening, so that block
+   * comes out — otherwise the page says it twice, once at the top and once
+   * halfway down. Where none was, that first block becomes the opening.
    */
   /*
    * A text module turned into a plain sentence. Stripping the tags with a regex
    * left the entities behind, so "Oswald &amp; Gravy" was escaped a second time
    * on the way out and rendered as "Oswald &amp;amp; Gravy". DOMParser decodes
    * them properly and, unlike innerHTML, neither runs scripts nor fetches
-   * anything — which matters, because this is Behance's markup, not ours.
+   * anything.
    */
   const plainText = (html) => (new DOMParser()
     .parseFromString(html, 'text/html').body.textContent || '')
     .replace(/\s+/g, ' ').trim();
 
-  // Whether Behance sent a case study at all, asked before any of it is used
-  // up: the only text module of a text-only project becomes the standfirst, and
-  // the page would then look unsynced when it had synced perfectly.
+  // Whether there is a case study at all, asked before any of it is used up:
+  // the only text block of a text-only project becomes the opening.
   const hadCaseStudy = modules.length > 0;
 
-  let standfirst = summary.intro?.trim() || detail?.description?.trim() || '';
+  let standfirst = summary.intro?.trim() || '';
   if (summary.intro?.trim() && modules[0]?.type === 'text') {
     modules = modules.slice(1);
   }
@@ -1600,7 +1585,7 @@ async function routeProject(id) {
         ${m.caption ? `<figcaption class="caption">${escape(m.caption)}</figcaption>` : ''}
       </figure>`;
     /*
-     * A set posted as one block, laid out as Behance lays it out: a single row,
+     * A set posted as one block, laid out the way it was made: a single row,
      * every item the same height, each taking the share of the width its flex
      * value asks for. Stacking them instead would have been a different design
      * decision from the one that was made on the project.
@@ -1653,29 +1638,13 @@ async function routeProject(id) {
       </a>
     </div>` : '';
 
-  /*
-   * Nothing in the body has three quite different causes, and one message for
-   * all of them was wrong twice over: it told a text-only project it had not
-   * synced, and promised a mature-flagged one that it would "fill in on the
-   * next run" when it never can.
-   */
+  // An empty body and one that could not be read are different things to say.
   function emptyBody() {
-    // Its only module became the standfirst. Nothing is missing — say nothing.
+    // Its only block became the opening. Nothing is missing — say nothing.
     if (hadCaseStudy) return '';
-
-    if (detail?.mature) {
-      return `<div class="empty"><b>Behance is holding this one back.</b> The project is
-        flagged as containing mature content, so Behance serves its images only to
-        people signed in. The flag has to be lifted there — no amount of syncing
-        here will move it.</div>`;
-    }
-    if (!detail) {
-      return `<div class="empty"><b>This project has not synced yet.</b> The case study is
-        pulled from Behance on a schedule — it will fill in on the next run.
-        Everything above came from the project list, which is already cached.</div>`;
-    }
-    return `<div class="empty"><b>No case study on Behance.</b> This project is a cover
-      and a title there, so that is what there is to show.</div>`;
+    return detail
+      ? '<div class="empty"><b>No case study yet.</b> The cover and the facts above are all there is so far.</div>'
+      : '<div class="empty"><b>The case study could not be read.</b> Reload the page to try again.</div>';
   }
 
   const banner = summary.coverLarge || summary.cover;
@@ -1686,10 +1655,10 @@ async function routeProject(id) {
       <span class="stencil">${escape(categoryLabel(summary.kind))}</span>
       <h1>${escape(summary.name)}</h1>
       ${standfirst ? `<p class="lede">${escape(standfirst)}</p>` : ''}
-      <div class="btn-row">
-        ${live ? `<a class="btn btn-solid" href="${live.path}">Open ${escape(live.label)} ${icons.external}</a>` : ''}
-        <a class="btn" href="${escape(summary.url)}" target="_blank" rel="noopener">View on Behance ${icons.behance}</a>
-      </div>
+      ${live ? `
+        <div class="btn-row">
+          <a class="btn btn-solid" href="${live.path}">Open ${escape(live.label)} ${icons.external}</a>
+        </div>` : ''}
     </div>`;
 
   view.innerHTML = `

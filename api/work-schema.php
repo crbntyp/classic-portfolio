@@ -1,21 +1,19 @@
 <?php
 /*
- * One table for everything shown as work, whatever it came from.
+ * One table for everything shown as work. It is the source of truth: titles,
+ * dates, tags, covers and case studies are written here, in the admin, and
+ * nothing outside this database overwrites them.
  *
- * Two sources feed it: Behance, which syncs on a schedule, and the client work
- * that has always lived in this database. They are the same thing on screen, so
- * they are the same thing here.
+ * It used to be half a table. Until December 2026 the work was pulled from
+ * Behance and this held only what Behance had no field for. The rows that came
+ * from there keep their Behance number as source_ref, because that number is
+ * in every link to them.
  *
- * The columns split in two, and the split is the whole point:
- *
- *   synced   title, url, cover, accent, published — overwritten on every pull,
- *            because Behance is the source of truth for them
- *   owned    banner, intro, features, visible, sort_order, kind, live_url — set
- *            in the admin and never touched by a sync, because Behance has no
- *            idea about them
- *
- * That is what makes "manage the Behance entries here" possible without being
- * able to write anything back to Behance.
+ *   source      "work" for everything on the site, "client" for the archive
+ *   source_ref  the id in the address: #/project/<source_ref>
+ *   modules     the case study, as JSON: text, image, collection and video
+ *               blocks in the order they appear
+ *   payload     what Behance last sent, kept for the record and read by nothing
  */
 
 function ensureWorkTable(mysqli $db): void
@@ -26,18 +24,21 @@ function ensureWorkTable(mysqli $db): void
     $db->query('CREATE TABLE IF NOT EXISTS work_items (
         id           INT AUTO_INCREMENT PRIMARY KEY,
 
-        source       ENUM("behance","client") NOT NULL,
+        source       VARCHAR(16) NOT NULL,
         source_ref   VARCHAR(64) NOT NULL,
 
         title        VARCHAR(255) NOT NULL,
         subtitle     VARCHAR(500) NULL,
         url          VARCHAR(500) NULL,
         cover_url    VARCHAR(500) NULL,
+        cover_large_url VARCHAR(500) NULL,
         accent       VARCHAR(9) NULL,
         published_at DATETIME NULL,
         payload      LONGTEXT NULL,
 
         tags         VARCHAR(500) NULL,
+        tools        VARCHAR(500) NULL,
+        modules      LONGTEXT NULL,
 
         banner_url   VARCHAR(500) NULL,
         intro        TEXT NULL,
@@ -60,9 +61,22 @@ function ensureWorkTable(mysqli $db): void
         $rows = $db->query('SHOW COLUMNS FROM work_items');
         while ($row = $rows->fetch_assoc()) {
             $columns[] = $row['Field'];
+            // An enum of two sources meant a migration for a third.
+            if ($row['Field'] === 'source' && str_starts_with($row['Type'], 'enum')) {
+                $db->query('ALTER TABLE work_items MODIFY source VARCHAR(16) NOT NULL');
+            }
+        }
+        if (!in_array('cover_large_url', $columns, true)) {
+            $db->query('ALTER TABLE work_items ADD COLUMN cover_large_url VARCHAR(500) NULL AFTER cover_url');
         }
         if (!in_array('tags', $columns, true)) {
             $db->query('ALTER TABLE work_items ADD COLUMN tags VARCHAR(500) NULL AFTER payload');
+        }
+        if (!in_array('tools', $columns, true)) {
+            $db->query('ALTER TABLE work_items ADD COLUMN tools VARCHAR(500) NULL AFTER tags');
+        }
+        if (!in_array('modules', $columns, true)) {
+            $db->query('ALTER TABLE work_items ADD COLUMN modules LONGTEXT NULL AFTER tools');
         }
         if (!in_array('intro', $columns, true)) {
             $db->query('ALTER TABLE work_items ADD COLUMN intro TEXT NULL AFTER banner_url');

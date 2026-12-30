@@ -16,7 +16,7 @@ nothing to the homepage.
 | `behance-preview/` | `/var/www/crbntyp/behance-preview/` → served at `/` |
 | `api/` | `/var/www/crbntyp/portfolio/api/` |
 
-The homepage calls `/portfolio/api/{site,behance,blog,work}.php` — the API
+The homepage calls `/portfolio/api/{site,project,blog,work}.php` — the API
 lives under `portfolio/`, the page it serves under `behance-preview/`. Get this
 backwards and the site half-works.
 
@@ -37,10 +37,15 @@ and is not what ships.
 
 ## Landmines
 
-- Behance scrapes paginate at 12, so a scrape only ever sees page one.
-  `markMissing` must never hide a project on a partial list — that has already
-  lost two real projects.
-- A mature-flagged Behance project returns everything except its modules; only
-  Behance's own setting can fix it. An unhandled module type is dropped
-  silently and the project looks empty (`MediaCollectionModule` = image grids).
+- The database is the source of truth for the work: `work_items`, with each case
+  study as JSON in `modules`. Behance was retired December 2026; nothing pulls
+  from it. `behance-sync.php`, `behance-parse.php` and `behance_cache` are dead
+  and only kept until Jonny says to delete them. Never re-enable the sync: it
+  would write Behance's copy back over his edits.
+- `source_ref` is the id in every project link. The older projects keep their
+  Behance number there. Changing one breaks its links.
+- Case study pictures live in `uploads/work/<project>/`, with a 900px copy in
+  `small/`. They are not in git. Full-size originals are only in `_originals/`
+  on the Work drive (gitignored). Never clear that folder.
+- `api/behance.php` is an alias of `project.php` for cached copies of the page.
 - This file is tracked. Never put credentials in it.

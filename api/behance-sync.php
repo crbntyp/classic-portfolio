@@ -27,6 +27,14 @@
  * The web endpoint only ever reads what this leaves behind.
  */
 
+/*
+ * Retired December 2026: the work lives in this site's own database now, and a
+ * pull would put Behance's copy back on top of it. Kept until Jonny says to
+ * delete it, along with behance-parse.php and the behance_cache table.
+ */
+fwrite(defined('STDERR') ? STDERR : fopen('php://output', 'w'), "behance-sync: retired, the site is its own source now\n");
+exit(0);
+
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);
     exit("This is a cron job, not an endpoint.\n");

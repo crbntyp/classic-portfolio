@@ -11,15 +11,17 @@
  * folder a place banners happened to land rather than a library you could put
  * a picture in and use in a post.
  *
- * "In use" is asked of the two places a URL can be written: a work item's
- * banner, and the body of anything in the writing. A file nothing references is
+ * "In use" is asked of everywhere a URL can be written: a work item's banner,
+ * covers and case study, and the body of anything in the writing. A file nothing references is
  * the only kind that can be deleted — an image sitting in a published post is
  * not rubbish just because nobody remembers uploading it.
  */
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/work-schema.php';
 
 requireAuth();
+ensureWorkTable($mysqli);
 
 const MEDIA_DIR = __DIR__ . '/../uploads';
 const MEDIA_URL = '/portfolio/uploads';
@@ -43,6 +45,17 @@ function mediaInUse(mysqli $db): array
     $rows = $db->query("SELECT banner_url FROM work_items WHERE banner_url IS NOT NULL AND banner_url <> ''");
     while ($row = $rows->fetch_row()) {
         $used[basename($row[0])] = true;
+    }
+
+    // Covers and case studies mostly point into uploads/work, which is not
+    // listed here at all, but either can use a file from this folder.
+    $rows = $db->query("SELECT CONCAT_WS(' ', cover_url, cover_large_url, modules) FROM work_items");
+    while ($row = $rows->fetch_row()) {
+        if (preg_match_all('#/portfolio/uploads/([A-Za-z0-9._-]+)(?=["\\s]|$)#', (string) $row[0], $found)) {
+            foreach ($found[1] as $name) {
+                $used[$name] = true;
+            }
+        }
     }
 
     // Anything written into a post body. Matched on the filename rather than

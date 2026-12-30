@@ -190,12 +190,14 @@
    * input styles start.
    */
   .field input[type=text],
+  .field input[type=date],
   .np-lib-row input[type=text] {
     width: 100%; height: var(--control);
     font-family: var(--mono); font-size: 11px; color: var(--paper);
     background: var(--panel-hi); border: 1px solid var(--line); border-radius: 2px; padding: 0 9px;
   }
   .field input[type=text]:focus,
+  .field input[type=date]:focus,
   .np-lib-row input[type=text]:focus { outline: none; border-color: var(--line-strong); }
   .field input[type=text]::placeholder,
   .np-lib-row input[type=text]::placeholder,
@@ -256,7 +258,7 @@
 
   /* The banner as it will be seen, at the shape the cards use. */
   .modal-banner {
-    position: relative; aspect-ratio: 16 / 10;
+    position: relative; aspect-ratio: 16 / 10; flex: none;
     background: var(--panel-hi); border: 1px solid var(--line); border-radius: 2px;
     overflow: hidden;
   }
@@ -265,6 +267,20 @@
     position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
     font-family: var(--mono); font-size: 9px; letter-spacing: .12em; color: var(--dim);
   }
+
+  /* ---------- case study ---------- */
+
+  /* The toolbar here is a strip across a scrolling panel, not the lid of a box. */
+  .editor-toolbar.case-tools { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 8px 16px; }
+  .case-block { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+  .case-block + .case-block { border-top: 1px solid var(--line); padding-top: 15px; }
+  .case-block .rich { min-height: 70px; max-height: 340px; font-size: 14px; border-radius: 2px; }
+  .case-moves { display: flex; flex-direction: column; gap: 4px; }
+  .case-block > .field > img { display: block; max-width: 100%; max-height: 300px; border-radius: 2px; }
+  .case-set { display: flex; flex-wrap: wrap; gap: 6px; }
+  .case-cell { position: relative; }
+  .case-cell img { display: block; height: 96px; border-radius: 2px; }
+  .case-cell .tool { position: absolute; top: 4px; right: 4px; background: var(--panel); }
 
   /* ---------- image picker ---------- */
 
@@ -532,7 +548,7 @@
   /* ---------- shell ---------- */
 
   .admin-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
-  .admin-nav { display: flex; gap: 4px; }
+  .admin-nav { display: flex; flex-wrap: wrap; gap: 4px; }
   .nav-link {
     height: var(--control); display: inline-flex; align-items: center;
     padding: 0 13px; border-radius: 2px; text-decoration: none;
@@ -925,11 +941,11 @@ async function adminFetch(url, options = {}) {
 let items = [];
 let categories = [];
 /*
- * Behance rather than everything: it is the live work, and the 38 archive
+ * The work rather than everything: it is what is live, and the 38 archive
  * entries outnumber it three to one — so "all" opened on a wall of client work
  * with the current projects somewhere below the fold.
  */
-let filter = 'behance';
+let filter = 'work';
 let search = '';
 let page = 1;
 
@@ -938,7 +954,9 @@ const PER_PAGE = 20;
 function say(el, message, good) {
   el.className = `note ${good ? 'is-good' : 'is-bad'}`;
   el.textContent = message;
-  if (good) setTimeout(() => { el.textContent = ''; el.className = 'note'; }, 2600);
+  // One message at a time: the last one's timer must not wipe this one.
+  clearTimeout(el.fading);
+  if (good) el.fading = setTimeout(() => { el.textContent = ''; el.className = 'note'; }, 2600);
 }
 
 let loaded = false;
@@ -1092,7 +1110,7 @@ const shown = () => items.filter((item) =>
 function renderWork() {
   const counts = {
     all: items.length,
-    behance: items.filter((i) => i.source === 'behance').length,
+    work: items.filter((i) => i.source === 'work').length,
     client: items.filter((i) => i.source === 'client').length,
     hidden: items.filter((i) => !i.visible).length,
     nobanner: items.filter((i) => !i.image).length,
@@ -1108,7 +1126,7 @@ function renderWork() {
     <div class="bar">
       <input class="search" id="search" type="search" placeholder="Search work…"
              value="${escape(search)}" autocomplete="off">
-      ${['behance', 'all', 'client', 'hidden', 'nobanner'].map((key) => `
+      ${['work', 'all', 'client', 'hidden', 'nobanner'].map((key) => `
         <button class="btn ${filter === key ? 'is-on' : ''}" data-filter="${key}">
           ${key === 'nobanner' ? 'no image' : key} ${counts[key]}
         </button>`).join('')}
@@ -1127,6 +1145,7 @@ function renderWork() {
                 ${item.banner_url ? '<span class="flag">own banner</span>' : ''}
                 ${item.intro ? '<span class="flag">intro</span>' : ''}
                 ${item.features ? '<span class="flag">features</span>' : ''}
+                ${item.blocks ? '' : '<span class="flag">no case study</span>'}
               </div>
               <div class="grip" title="Drag to reorder"></div>
             </div>
@@ -1175,20 +1194,15 @@ function renderWork() {
         </div>
 
         <div class="side-panel">
-          <span class="stencil side-head">Behance</span>
+          <span class="stencil side-head">New project</span>
           <form id="add-project" class="field">
-            <input class="search" style="flex:none" name="url" required
-                   placeholder="behance.net/gallery/…" autocomplete="off">
-            <button class="btn" type="submit">Pull it</button>
+            <input class="search" style="flex:none" name="title" required maxlength="255"
+                   placeholder="What is it called?" autocomplete="off">
+            <button class="btn" type="submit">Add project</button>
           </form>
           <p class="side-foot">
-            Paste any project link. One that is already here is pulled again on
-            the spot; one that is not is added. Your banner, intro, features,
-            category and position are never touched by it.
-          </p>
-          <p class="side-foot">
-            One project at a time, on purpose — nothing else on the page can
-            change while you are fixing the one you meant to fix.
+            It starts hidden and first in the order, and opens ready to fill in.
+            Nothing is on the site until you press Hidden to show it.
           </p>
           <span class="note" id="add-note"></span>
         </div>
@@ -1357,18 +1371,15 @@ function wireWork() {
     event.preventDefault();
     const button = addForm.querySelector('button');
     button.disabled = true;
-    say(addNote, 'Fetching…', true);
-    const res = await adminFetch(`${API}?do=add-project`, {
+    const res = await adminFetch(`${API}?do=create`, {
       method: 'POST',
-      body: new URLSearchParams({ url: new FormData(addForm).get('url') }),
+      body: new URLSearchParams({ title: new FormData(addForm).get('title') }),
     });
     const data = await res.json().catch(() => ({}));
     button.disabled = false;
-    say(addNote, data.message || (data.success ? 'Added.' : 'That did not work.'), data.success);
-    if (data.success) {
-      addForm.reset();
-      load();
-    }
+    if (!data.success) return say(addNote, data.message || 'That did not work.', false);
+    await load();
+    openEditor(data.id);
   });
 
   document.getElementById('cat-add')?.addEventListener('submit', async (event) => {
@@ -1471,6 +1482,34 @@ function editorFields(item, slugs) {
     </div>
 
     <div class="field">
+      <span class="stencil">Title</span>
+      <input type="text" data-field="title" value="${escape(item.title)}" maxlength="255">
+    </div>
+
+    <div class="editor-row">
+      <div class="field">
+        <span class="stencil">Published</span>
+        <input type="date" data-field="published_at" value="${escape((item.published_at ?? '').slice(0, 10))}">
+      </div>
+      <div class="field">
+        <span class="stencil">Made with, comma separated</span>
+        <input type="text" data-field="tools" value="${escape(item.tools ?? '')}" placeholder="Figma, Claude Code">
+      </div>
+    </div>
+
+    <div class="field">
+      <span class="stencil">Tags, comma separated</span>
+      <input type="text" data-field="tags" value="${escape(item.tags ?? '')}" placeholder="ui, web design">
+    </div>
+
+    <div class="field">
+      <span class="stencil">Case study</span>
+      <button class="btn" type="button" data-case>
+        ${item.blocks ? `Edit case study, ${item.blocks} block${item.blocks === 1 ? '' : 's'}` : 'Write the case study'}
+      </button>
+    </div>
+
+    <div class="field">
       <span class="stencil">Live URL</span>
       <input type="text" data-field="live_url"
              value="${escape(item.live_url ?? '')}" placeholder="/tng/">
@@ -1552,17 +1591,20 @@ function openEditor(id) {
       input.addEventListener('change', async () => {
         if (await save(id, input.dataset.field, input.value, note)) {
           item[input.dataset.field] = input.value;
+          if (input.dataset.field === 'title') overlay.querySelector('.modal-title').textContent = input.value;
           renderWork();   // the flags on the card track what has been written
         }
       });
     });
 
     fields.querySelector('[data-toggle]').addEventListener('click', async (event) => {
+      // Held on to: the event has forgotten it by the time the save comes back.
+      const button = event.currentTarget;
       const next = item.visible ? '0' : '1';
       if (await save(id, 'visible', next, note)) {
         item.visible = next === '1';
-        event.currentTarget.classList.toggle('is-on', item.visible);
-        event.currentTarget.textContent = item.visible ? 'Shown' : 'Hidden';
+        button.classList.toggle('is-on', item.visible);
+        button.textContent = item.visible ? 'Shown' : 'Hidden';
         renderWork();
       }
     });
@@ -1592,6 +1634,8 @@ function openEditor(id) {
       repaint();
     });
 
+    fields.querySelector('[data-case]').addEventListener('click', () => openCase(item, repaint));
+
     // The picker opens over this panel and hands back what was chosen, rather
     // than closing the editor to do it.
     fields.querySelector('[data-pick]').addEventListener('click', () => openPicker(id, repaint));
@@ -1614,10 +1658,7 @@ function openEditor(id) {
   let armed = null;
   del.addEventListener('click', async () => {
     if (!armed) {
-      // Deleting something Behance still lists only postpones it, so say so
-      // rather than letting it look like the delete failed next pull.
-      const returns = item.source === 'behance' && !item.gone_at;
-      del.textContent = returns ? 'Delete — it will come back on the next pull' : 'Really delete?';
+      del.textContent = 'Really delete?';
       del.classList.add('is-armed');
       armed = setTimeout(() => {
         armed = null;
@@ -1662,15 +1703,249 @@ function closeLayer(overlay) {
   overlay.remove();
 }
 
-function onEscape(overlay) {
+function onEscape(overlay, close = () => closeLayer(overlay)) {
   overlay.escapeHandler = (event) => {
     if (event.key !== 'Escape') return;
     // An open dropdown inside the layer spends the first Escape closing itself.
     if (overlay.querySelector('.dd.is-open')) return;
     if ([...document.querySelectorAll('.modal')].pop() !== overlay) return;
-    closeLayer(overlay);
+    close();
   };
   document.addEventListener('keydown', overlay.escapeHandler);
+}
+
+/* ---------- the case study ---------- */
+
+/*
+ * The blocks down a project page, in order: words, one picture, or a set of
+ * pictures side by side. Unlike the panel behind it this one has a Save,
+ * because an order half changed is not something the site should show.
+ */
+async function openCase(item, onSaved) {
+  const res = await adminFetch(`${API}?do=case&id=${item.id}`);
+  const data = await res.json().catch(() => ({}));
+  if (!data.success) return;
+  let blocks = data.modules;
+  let dirty = false;
+  let leaving = null;
+  let typing = null;    // the text block the toolbar acts on
+
+  const overlay = document.createElement('div');
+  overlay.className = 'modal is-wide is-over';
+  overlay.innerHTML = `
+    <div class="modal-panel">
+      <div class="modal-head">
+        <div>
+          <span class="stencil">Case study</span>
+          <div class="modal-title">${escape(item.title)}</div>
+        </div>
+        <button class="btn" type="button" data-leave>Close</button>
+      </div>
+      <div class="editor-toolbar case-tools">
+        <button class="btn" type="button" data-add-text>Add text</button>
+        <span class="btn file-btn">Add pictures<input type="file" accept="image/jpeg,image/png,image/webp" multiple data-add="image"></span>
+        <span class="btn file-btn">Add a set<input type="file" accept="image/jpeg,image/png,image/webp" multiple data-add="collection"></span>
+        <span class="tool-sep"></span>
+        <button class="tool" type="button" data-cmd="bold" title="Bold"><b>B</b></button>
+        <button class="tool" type="button" data-cmd="italic" title="Italic"><i>I</i></button>
+        <button class="tool" type="button" data-block="h2" title="Heading">H2</button>
+        <button class="tool" type="button" data-block="h3" title="Subheading">H3</button>
+        <button class="tool" type="button" data-block="p" title="Paragraph">¶</button>
+        <button class="tool" type="button" data-cmd="insertUnorderedList" title="Bullets">&bull;</button>
+      </div>
+      <div class="modal-body" data-blocks></div>
+      <div class="modal-foot">
+        <span class="note" data-note></span>
+        <span class="spacer"></span>
+        <button class="btn is-on" type="button" data-save>Save case study</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+
+  const list = overlay.querySelector('[data-blocks]');
+  const note = overlay.querySelector('[data-note]');
+  const saveButton = overlay.querySelector('[data-save]');
+  const small = (url) => url.replace(/^(\/portfolio\/uploads\/work\/[^/]+\/)([^/]+)$/, '$1small/$2');
+
+  const drawn = (block, i) => {
+    if (block.type === 'text') return `<div class="rich" contenteditable="true" spellcheck="true" data-text="${i}"></div>`;
+    const caption = `<input type="text" data-caption="${i}" value="${escape(block.caption ?? '')}" placeholder="Caption, if it needs one">`;
+    if (block.type === 'image') return `
+      <div class="field">
+        <img src="${escape(small(block.url))}" alt="" loading="lazy">
+        ${caption}
+        <div class="field-actions"><button class="btn" type="button" data-cover="${i}">Use as cover</button></div>
+      </div>`;
+    if (block.type === 'collection') return `
+      <div class="field">
+        <div class="case-set">
+          ${block.rows.flat().map((p, n) => `
+            <span class="case-cell">
+              <img src="${escape(small(p.url))}" alt="" loading="lazy">
+              <button class="tool" type="button" data-drop="${i}" data-n="${n}" title="Take out of the set">&times;</button>
+            </span>`).join('')}
+        </div>
+        ${caption}
+        <div class="field-actions"><span class="btn file-btn">Add to this set<input type="file" accept="image/jpeg,image/png,image/webp" multiple data-into="${i}"></span></div>
+      </div>`;
+    return `<span class="note">A video, ${escape(block.url)}</span>`;
+  };
+
+  const draw = () => {
+    list.innerHTML = blocks.length ? blocks.map((block, i) => `
+      <div class="case-block">
+        ${drawn(block, i)}
+        <div class="case-moves">
+          <button class="tool" type="button" data-move="${i}" data-by="-1" ${i ? '' : 'disabled'} title="Move up">Up</button>
+          <button class="tool" type="button" data-move="${i}" data-by="1" ${i < blocks.length - 1 ? '' : 'disabled'} title="Move down">Down</button>
+          <button class="tool" type="button" data-remove="${i}" title="Remove this block">Remove</button>
+        </div>
+      </div>`).join('')
+      : '<p class="side-foot">Nothing here yet. Add some text, or drop in the pictures and put them in order.</p>';
+    // Set as markup after the fact, and read back only if it was typed in, so
+    // opening and saving never rewrites words nobody touched.
+    list.querySelectorAll('[data-text]').forEach((box) => { box.innerHTML = blocks[box.dataset.text].html; });
+    typing = null;
+  };
+
+  const touch = () => { dirty = true; leaving = null; };
+
+  /* One at a time: twenty at once is over what the server takes in a request. */
+  async function upload(files) {
+    const done = [];
+    saveButton.disabled = true;
+    try {
+      for (const [n, file] of [...files].entries()) {
+        note.className = 'note';
+        note.textContent = `Uploading ${n + 1} of ${files.length}…`;
+        const body = new FormData();
+        body.append('id', item.id);
+        body.append('image', file);
+        const sent = await adminFetch(`${API}?do=image`, { method: 'POST', body });
+        const got = await sent.json().catch(() => ({}));
+        if (!got.success) {
+          say(note, `${file.name}: ${got.message || 'did not upload.'}`, false);
+          return done;
+        }
+        done.push({ url: got.url, width: got.width, height: got.height });
+      }
+      say(note, `${done.length} uploaded. Save to put ${done.length === 1 ? 'it' : 'them'} on the page.`, true);
+    } catch {
+      say(note, 'The upload stopped. What had already arrived is here.', false);
+    } finally {
+      saveButton.disabled = false;
+    }
+    return done;
+  }
+
+  async function setCover(url) {
+    const sent = await adminFetch(`${API}?do=cover`, { method: 'POST', body: new URLSearchParams({ id: item.id, url }) });
+    const got = await sent.json().catch(() => ({}));
+    if (!got.success) return say(note, got.message || 'That did not take.', false);
+    item.cover_url = got.cover_url;
+    item.image = item.banner_url || got.cover_url;
+    onSaved();
+    say(note, item.banner_url ? 'Set, but its banner is still what shows. Clear that to see this.' : 'That is the cover now.', true);
+  }
+
+  list.addEventListener('input', (event) => {
+    const { text, caption } = event.target.dataset;
+    if (text !== undefined) blocks[text].html = tidyHtml(event.target.innerHTML);
+    else if (caption !== undefined) blocks[caption].caption = event.target.value;
+    else return;
+    touch();
+  });
+  list.addEventListener('focusin', (event) => { typing = event.target.closest('[data-text]') ?? typing; });
+
+  overlay.addEventListener('change', async (event) => {
+    const { add, into } = event.target.dataset;
+    if (add === undefined && into === undefined) return;
+    const files = [...event.target.files];
+    event.target.value = '';
+    if (!files.length) return;
+    const target = into === undefined ? null : blocks[into];
+    const pictures = await upload(files);
+    if (!pictures.length) return;
+    if (target) { target.rows = [target.rows.flat().concat(pictures)]; target.repack = true; }
+    else if (add === 'collection') blocks.push({ type: 'collection', rows: [pictures], caption: '', repack: true });
+    else blocks.push(...pictures.map((p) => ({ type: 'image', ...p, caption: '' })));
+    touch();
+    draw();
+    if (!item.image) setCover(pictures[0].url);
+  });
+
+  // The toolbar must not take the caret out of the text it is about to change.
+  overlay.querySelector('.case-tools').addEventListener('mousedown', (event) => {
+    if (event.target.closest('.tool')) event.preventDefault();
+  });
+
+  const leave = () => {
+    if (dirty && !leaving) {
+      leaving = true;
+      return say(note, 'Not saved. Close again to leave the changes behind.', false);
+    }
+    closeLayer(overlay);
+  };
+
+  overlay.addEventListener('click', async (event) => {
+    if (event.target.closest('[data-leave]')) return leave();
+
+    const tool = event.target.closest('[data-cmd], [data-block]');
+    if (tool) {
+      if (!typing) return say(note, 'Click into some text first.', false);
+      typing.focus();
+      if (tool.dataset.cmd) document.execCommand(tool.dataset.cmd);
+      else document.execCommand('formatBlock', false, tool.dataset.block);
+      return;
+    }
+
+    const button = event.target.closest('button');
+    if (!button) return;
+    const { move, by, remove, drop, n, cover } = button.dataset;
+    if ('addText' in button.dataset) {
+      blocks.push({ type: 'text', html: '' });
+      touch();
+      draw();
+      const box = list.querySelector(`[data-text="${blocks.length - 1}"]`);
+      box.focus();
+      box.scrollIntoView({ block: 'center' });
+    } else if (move !== undefined) {
+      const to = Number(move) + Number(by);
+      [blocks[move], blocks[to]] = [blocks[to], blocks[move]];
+      touch();
+      draw();
+      list.children[to].scrollIntoView({ block: 'nearest' });
+    } else if (remove !== undefined) {
+      blocks.splice(remove, 1);
+      touch();
+      draw();
+    } else if (drop !== undefined) {
+      const left = blocks[drop].rows.flat().filter((_, at) => at !== Number(n));
+      if (left.length) { blocks[drop].rows = [left]; blocks[drop].repack = true; }
+      else blocks.splice(drop, 1);
+      touch();
+      draw();
+    } else if (cover !== undefined) {
+      setCover(blocks[cover].url);
+    } else if (button === saveButton) {
+      saveButton.disabled = true;
+      const sent = await adminFetch(`${API}?do=save-case`, {
+        method: 'POST', body: new URLSearchParams({ id: item.id, modules: JSON.stringify(blocks) }),
+      }).catch(() => null);
+      const got = await sent?.json().catch(() => ({})) ?? {};
+      saveButton.disabled = false;
+      if (!got.success) return say(note, got.message || 'Did not save.', false);
+      blocks = got.modules;
+      item.blocks = blocks.length;
+      dirty = false;
+      draw();
+      onSaved();
+      say(note, 'Saved', true);
+    }
+  });
+
+  draw();
+  onEscape(overlay, leave);
 }
 
 /* ---------- picking an image already on the server ---------- */
@@ -2660,7 +2935,7 @@ async function renderAbout() {
 /* ---------- routing ---------- */
 
 const SECTIONS = {
-  work: ['Work', 'What the site shows, in what order, under what banner. Behance is the source of truth for titles, covers and dates — a pull overwrites those and leaves everything here alone.'],
+  work: ['Work', 'What the site shows, in what order, under what banner. This is where the work lives: what you write here is what people see.'],
   writing: ['The Undo Stack', 'The writing, from the other side. This is written here rather than pulled from anywhere, so this is where it is edited.'],
   about: ['About', 'Who you are, what you have worked on, and where else to find you. None of this is synced from anywhere — it is the one part of the site that is purely yours.'],
   media: ['Media', 'Everything in the uploads folder. Drop files here and use them as banners or in a post. Anything already pointed at cannot be deleted from here.'],

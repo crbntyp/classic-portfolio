@@ -3,23 +3,26 @@
  * Managing the work. Everything here needs a session.
  *
  *   GET  work-admin.php                 every item, hidden ones included
- *   POST work-admin.php?do=update       one item: visible, kind, sort, intro,
- *                                       features, live url
+ *   POST work-admin.php?do=create       a new project, hidden until you show it
+ *   POST work-admin.php?do=update       one item: title, date, tags, tools,
+ *                                       visible, kind, sort, intro, features,
+ *                                       live url
+ *   GET  work-admin.php?do=case         one item's case study
+ *   POST work-admin.php?do=save-case    the whole of it, replaced
+ *   POST work-admin.php?do=image        one picture for it
+ *   POST work-admin.php?do=cover        one of its pictures as the cover
  *   POST work-admin.php?do=banner       upload a banner image for one item
  *   POST work-admin.php?do=clear-banner drop it again
  *   GET  work-admin.php?do=uploads      what is already in uploads/
  *   POST work-admin.php?do=banner-existing assign one of those to an item
- *   POST work-admin.php?do=add-project  adopt a project by its gallery URL, or
- *                                       pull an existing one again on demand
  *   POST work-admin.php?do=delete       remove one for good
  *
- * Nothing here writes to Behance — it cannot, and would not want to. What it
- * manages is this site's opinion of what Behance sent: what to show, in what
- * order, under what banner.
+ * What is written here is what the site shows. Nothing else writes to it.
  */
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/work-schema.php';
+require_once __DIR__ . '/work-case.php';
 
 requireAuth();
 ensureWorkTable($mysqli);
@@ -39,13 +42,15 @@ $action = $_GET['do'] ?? null;
 if ($action === null && $_SERVER['REQUEST_METHOD'] === 'GET') {
     $rows = $mysqli->query(
         'SELECT id, source, source_ref, title, subtitle, url, cover_url, banner_url,
-                intro, features, live_url, kind, visible, sort_order, published_at, synced_at, gone_at
+                intro, features, live_url, kind, visible, sort_order, published_at, tags, tools,
+                JSON_LENGTH(NULLIF(modules, "")) AS blocks
          FROM work_items ORDER BY sort_order ASC, published_at DESC, title ASC'
     );
     $items = [];
     while ($row = $rows->fetch_assoc()) {
         $row['visible'] = (bool) $row['visible'];
         $row['sort_order'] = (int) $row['sort_order'];
+        $row['blocks'] = (int) $row['blocks'];
         $row['image'] = $row['banner_url'] ?: $row['cover_url'];
         $items[] = $row;
     }
@@ -59,8 +64,8 @@ if ($action === null && $_SERVER['REQUEST_METHOD'] === 'GET') {
     jsonResponse(['items' => $items, 'categories' => $categories]);
 }
 
-// Everything writes except the uploads listing, which is a read like the one above.
-if ($_SERVER['REQUEST_METHOD'] !== 'POST' && $action !== 'uploads') {
+// Everything writes except these two, which are reads like the one above.
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' && !in_array($action, ['uploads', 'case'], true)) {
     jsonResponse(['success' => false, 'message' => 'POST required.'], 405);
 }
 
@@ -74,15 +79,82 @@ function itemId(mysqli $db): int
     return $id;
 }
 
+/** The uploaded file by that name, or an answer saying exactly why there is not one. */
+function uploadedFile(string $field): array
+{
+    $file = $_FILES[$field] ?? null;
+
+    /*
+     * Every upload failure used to come back as "no file arrived", which is
+     * only true for one of them. PHP knows exactly what went wrong, and a file
+     * being too big is by far the most likely — so it says which.
+     */
+    $limit = ini_get('upload_max_filesize') ?: '8M';
+    $reasons = [
+        UPLOAD_ERR_INI_SIZE => "That image is bigger than the {$limit} this server accepts.",
+        UPLOAD_ERR_FORM_SIZE => 'That image is bigger than the form allows.',
+        UPLOAD_ERR_PARTIAL => 'The upload was interrupted — try again.',
+        UPLOAD_ERR_NO_FILE => 'No file arrived.',
+        UPLOAD_ERR_NO_TMP_DIR => 'The server has nowhere to put it — a temp directory is missing.',
+        UPLOAD_ERR_CANT_WRITE => 'The server could not write it to disk.',
+        UPLOAD_ERR_EXTENSION => 'A PHP extension refused the upload.',
+    ];
+
+    $error = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+    if (!$file || $error !== UPLOAD_ERR_OK) {
+        jsonResponse([
+            'success' => false,
+            'message' => $reasons[$error] ?? "The upload failed (code {$error}).",
+        ], 400);
+    }
+
+    if ($file['size'] > MAX_BANNER_BYTES) {
+        jsonResponse([
+            'success' => false,
+            'message' => 'That image is over ' . round(MAX_BANNER_BYTES / 1048576) . 'MB.',
+        ], 400);
+    }
+
+    return $file;
+}
+
 if ($action === 'update') {
     $id = itemId($mysqli);
 
-    // Only the columns the admin owns. A sync overwrites the rest, so letting
-    // them be edited here would just be writing into the next pull's path.
     $sets = [];
     $types = '';
     $values = [];
 
+    if (array_key_exists('title', $_POST)) {
+        $title = trim((string) $_POST['title']);
+        if ($title === '' || mb_strlen($title) > 255) {
+            jsonResponse(['success' => false, 'message' => 'It needs a name.'], 400);
+        }
+        $sets[] = 'title = ?';
+        $types .= 's';
+        $values[] = $title;
+    }
+    if (array_key_exists('published_at', $_POST)) {
+        $day = trim((string) $_POST['published_at']);
+        $date = DateTime::createFromFormat('!Y-m-d', $day);
+        if ($day !== '' && (!$date || $date->format('Y-m-d') !== $day)) {
+            jsonResponse(['success' => false, 'message' => 'That is not a date.'], 400);
+        }
+        $sets[] = 'published_at = ?';
+        $types .= 's';
+        $values[] = $day === '' ? null : $day;
+    }
+    foreach (['tags', 'tools'] as $column) {
+        if (array_key_exists($column, $_POST)) {
+            $list = implode(', ', array_unique(splitTags((string) $_POST[$column])));
+            if (mb_strlen($list) > 500) {
+                jsonResponse(['success' => false, 'message' => 'That is too many to keep.'], 400);
+            }
+            $sets[] = "{$column} = ?";
+            $types .= 's';
+            $values[] = $list === '' ? null : $list;
+        }
+    }
     if (array_key_exists('visible', $_POST)) {
         $sets[] = 'visible = ?';
         $types .= 'i';
@@ -137,38 +209,7 @@ if ($action === 'update') {
 
 if ($action === 'banner') {
     $id = itemId($mysqli);
-    $file = $_FILES['banner'] ?? null;
-
-    /*
-     * Every upload failure used to come back as "no file arrived", which is
-     * only true for one of them. PHP knows exactly what went wrong, and a file
-     * being too big is by far the most likely — so it says which.
-     */
-    $limit = ini_get('upload_max_filesize') ?: '8M';
-    $reasons = [
-        UPLOAD_ERR_INI_SIZE => "That image is bigger than the {$limit} this server accepts.",
-        UPLOAD_ERR_FORM_SIZE => 'That image is bigger than the form allows.',
-        UPLOAD_ERR_PARTIAL => 'The upload was interrupted — try again.',
-        UPLOAD_ERR_NO_FILE => 'No file arrived.',
-        UPLOAD_ERR_NO_TMP_DIR => 'The server has nowhere to put it — a temp directory is missing.',
-        UPLOAD_ERR_CANT_WRITE => 'The server could not write it to disk.',
-        UPLOAD_ERR_EXTENSION => 'A PHP extension refused the upload.',
-    ];
-
-    $error = $file['error'] ?? UPLOAD_ERR_NO_FILE;
-    if (!$file || $error !== UPLOAD_ERR_OK) {
-        jsonResponse([
-            'success' => false,
-            'message' => $reasons[$error] ?? "The upload failed (code {$error}).",
-        ], 400);
-    }
-
-    if ($file['size'] > MAX_BANNER_BYTES) {
-        jsonResponse([
-            'success' => false,
-            'message' => 'That image is over ' . round(MAX_BANNER_BYTES / 1048576) . 'MB.',
-        ], 400);
-    }
+    $file = uploadedFile('banner');
 
     // Trust the file, not its name: an extension is whatever the uploader typed.
     $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
@@ -406,7 +447,7 @@ if ($action === 'category-delete') {
 if ($action === 'delete') {
     $id = itemId($mysqli);
 
-    $stmt = $mysqli->prepare('SELECT source, source_ref, title, banner_url FROM work_items WHERE id = ?');
+    $stmt = $mysqli->prepare('SELECT title, banner_url FROM work_items WHERE id = ?');
     $stmt->bind_param('i', $id);
     $stmt->execute();
     $row = $stmt->get_result()->fetch_assoc();
@@ -418,14 +459,8 @@ if ($action === 'delete') {
     $stmt->bind_param('i', $id);
     $stmt->execute();
 
-    // Its cached case study goes too, or the next adopt of the same id would
-    // find a stale one waiting for it.
-    if ($row['source'] === 'behance') {
-        $key = 'project:' . $row['source_ref'];
-        $stmt = $mysqli->prepare('DELETE FROM behance_cache WHERE cache_key = ?');
-        $stmt->bind_param('s', $key);
-        $stmt->execute();
-    }
+    // The case study's pictures stay on disk, in uploads/work. The words can be
+    // typed again; the only copy of a picture is not this button's to destroy.
 
     /*
      * The banner file only if nothing else points at it. Two rows sharing one
@@ -457,52 +492,93 @@ if ($action === 'delete') {
     ]);
 }
 
-if ($action === 'add-project') {
+if ($action === 'create') {
     /*
-     * Adding a project the profile page never showed us. Behance renders twelve
-     * and loads the rest from the browser with an Adobe token no cron job can
-     * hold — but a project page is public, so what cannot be discovered can
-     * still be named.
+     * A new project starts hidden and first in the order: nothing half-written
+     * is ever on the site, and first is where the newest work goes.
      */
-    $given = trim((string) ($_POST['url'] ?? ''));
-
-    // Only ever a project id reaches the shell, and only ever digits.
-    $id = preg_match('#behance\.net/gallery/(\d+)#', $given, $m)
-        ? $m[1]
-        : (ctype_digit($given) ? $given : null);
-    if ($id === null) {
-        jsonResponse([
-            'success' => false,
-            'message' => 'That needs to be a behance.net/gallery/… link, or the number from one.',
-        ], 400);
+    $title = trim((string) ($_POST['title'] ?? ''));
+    if ($title === '' || mb_strlen($title) > 255) {
+        jsonResponse(['success' => false, 'message' => 'Give it a name.'], 400);
     }
+    $kind = categorySlugs($mysqli)[0] ?? 'design';
+    $ref = workRef($mysqli, $title);
+    $first = (int) $mysqli->query('SELECT COALESCE(MIN(sort_order), 0) - 1 FROM work_items')->fetch_row()[0];
+    $stmt = $mysqli->prepare('INSERT INTO work_items (source, source_ref, title, kind, visible, sort_order, published_at)
+        VALUES ("work", ?, ?, ?, 0, ?, CURDATE())');
+    $stmt->bind_param('sssi', $ref, $title, $kind, $first);
+    $stmt->execute();
+    jsonResponse(['success' => true, 'id' => $stmt->insert_id, 'ref' => $ref]);
+}
 
-    /*
-     * A project already here is not a mistake — pasting its link again is how
-     * you force it to be pulled now rather than waiting for its turn in the
-     * refresh. Safe to repeat: the upsert names only the columns Behance owns,
-     * so the banner, intro, features, category and position all survive it.
-     */
-    $exists = $mysqli->prepare("SELECT title FROM work_items WHERE source = 'behance' AND source_ref = ?");
-    $exists->bind_param('s', $id);
-    $exists->execute();
-    $known = (bool) $exists->get_result()->fetch_row();
+if ($action === 'case') {
+    $id = (int) ($_GET['id'] ?? 0);
+    $stmt = $mysqli->prepare('SELECT modules FROM work_items WHERE id = ?');
+    $stmt->bind_param('i', $id);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_row();
+    if (!$row) {
+        jsonResponse(['success' => false, 'message' => 'No item with that id.'], 404);
+    }
+    jsonResponse(['success' => true, 'modules' => json_decode($row[0] ?: '[]', true) ?: []]);
+}
 
-    $script = escapeshellarg(__DIR__ . '/behance-sync.php');
-    $output = [];
-    $status = 0;
-    exec('/usr/bin/php ' . $script . ' --add ' . escapeshellarg($id) . ' 2>&1', $output, $status);
+if ($action === 'save-case') {
+    // The whole case study at once: moving one block changes the place of the
+    // rest, and a half-saved order is worse than an unsaved one.
+    $id = itemId($mysqli);
+    $blocks = json_decode((string) ($_POST['modules'] ?? ''), true);
+    if (!is_array($blocks)) {
+        jsonResponse(['success' => false, 'message' => 'The case study did not arrive whole. Nothing was changed.'], 400);
+    }
+    try {
+        $modules = cleanModules($blocks);
+    } catch (InvalidArgumentException $e) {
+        jsonResponse(['success' => false, 'message' => $e->getMessage()], 400);
+    }
+    $json = json_encode($modules, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    $stmt = $mysqli->prepare('UPDATE work_items SET modules = ? WHERE id = ?');
+    $stmt->bind_param('si', $json, $id);
+    $stmt->execute();
+    jsonResponse(['success' => true, 'modules' => $modules]);
+}
 
-    // On failure the script's own last line says why; without it, a Behance
-    // change and a bad link read the same.
-    $why = $output ? trim((string) end($output)) : '';
-    jsonResponse([
-        'success' => $status === 0,
-        'message' => $status === 0
-            ? ($known ? 'Refreshed. ' : 'Added. ') . trim(implode(' ', $output))
-            : 'Behance would not give up that project — check the link, then try again.'
-                . ($why !== '' ? " ({$why})" : ''),
-    ]);
+if ($action === 'image') {
+    // One picture for a case study, made into both sizes. It belongs to the
+    // project from here, but is on the page only once the case study is saved.
+    $id = itemId($mysqli);
+    $stmt = $mysqli->prepare('SELECT source_ref FROM work_items WHERE id = ?');
+    $stmt->bind_param('i', $id);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_row();
+    if (!$row) {
+        jsonResponse(['success' => false, 'message' => 'No item with that id.'], 404);
+    }
+    $file = uploadedFile('image');
+    try {
+        $picture = storeWorkImage($file['tmp_name'], preg_replace('/[^A-Za-z0-9_-]/', '-', $row[0]));
+    } catch (InvalidArgumentException $e) {
+        jsonResponse(['success' => false, 'message' => $e->getMessage()], 400);
+    } catch (RuntimeException $e) {
+        jsonResponse(['success' => false, 'message' => $e->getMessage()], 500);
+    }
+    jsonResponse(['success' => true] + $picture);
+}
+
+if ($action === 'cover') {
+    // A picture from the case study as the cover: the small file on the card,
+    // the large one across the top of the project page. A banner still wins.
+    $id = itemId($mysqli);
+    $url = (string) ($_POST['url'] ?? '');
+    if (!ownUpload($url) || !is_file(__DIR__ . '/../..' . workImage($url, false))) {
+        jsonResponse(['success' => false, 'message' => 'That picture is not one of ours.'], 400);
+    }
+    $small = workImage($url, true);
+    $large = workImage($url, false);
+    $stmt = $mysqli->prepare('UPDATE work_items SET cover_url = ?, cover_large_url = ? WHERE id = ?');
+    $stmt->bind_param('ssi', $small, $large, $id);
+    $stmt->execute();
+    jsonResponse(['success' => true, 'cover_url' => $small]);
 }
 
 jsonResponse(['success' => false, 'message' => 'Unknown action.'], 400);
