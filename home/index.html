@@ -15,9 +15,19 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%230e0f12'/%3E%3Crect%20x='7'%20y='12'%20width='18'%20height='3'%20rx='1.5'%20fill='%23ecedea'/%3E%3Crect%20x='7'%20y='18'%20width='11'%20height='3'%20rx='1.5'%20fill='%237b828d'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Azeret+Mono:wght@400;500&family=Space+Grotesk:wght@500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Azeret+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preload" href="/home/fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <style>
   /* No Britanica — the mark is outlines now. */
+
+  /* The headline's face, from here rather than Google so it can be preloaded.
+     block: a moment of nothing, never the words in another face. */
+  @font-face {
+    font-family: "Space Grotesk";
+    src: url("/home/fonts/space-grotesk.woff2") format("woff2");
+    font-weight: 300 700;
+    font-display: block;
+  }
 
   :root {
     --ink: #0e0f12;
@@ -300,10 +310,16 @@
   .cut > span { grid-area: 1 / 1; }
   .cut-top { clip-path: inset(-20% -20% 45% -20%); }
   .cut-low { clip-path: inset(55% -20% -30% -20%); transform: translate(0.24em, 0.1em); }
-  /* It parts once, on arrival. Filtering redraws the page and must not replay it. */
-  .is-parting .cut-low { animation: part 0.9s cubic-bezier(0.7, 0, 0.15, 1) 0.5s backwards; }
+  /*
+   * It comes up and parts once, on arrival, as one move: the halves are already
+   * leaving each other before the words have finished appearing. Filtering
+   * redraws the page and must not replay it.
+   */
+  .is-parting { animation: arrive 0.5s ease-out backwards; }
+  .is-parting .cut-low { animation: part 1.1s cubic-bezier(0.6, 0, 0.1, 1) 0.2s backwards; }
+  @keyframes arrive { from { opacity: 0; } }
   @keyframes part { from { transform: none; } }
-  @media (prefers-reduced-motion: reduce) { .is-parting .cut-low { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .is-parting, .is-parting .cut-low { animation: none; } }
   /* Room for the half that dropped. */
   .cut + span { margin-top: 0.12em; }
   .is-split + .lede { margin-top: 30px; }
@@ -1512,10 +1528,22 @@ const clientCard = (client) => `
       </span>
     </li>`;
 
+/*
+ * The front page is drawn once, in its own type. Drawn sooner, the headline
+ * came up in the fallback and jumped a tenth wider when its face arrived. A
+ * font that is lost or very late must not hold the page, hence the limit.
+ */
+let typeIn = null;
+const typeReady = () => typeIn ??= Promise.race([
+  Promise.all(['500 92px "Space Grotesk"', '400 14px Archivo', '600 14px Archivo',
+    '400 10px "Azeret Mono"', '500 10px "Azeret Mono"'].map((face) => document.fonts.load(face))).catch(() => {}),
+  new Promise((done) => setTimeout(done, 2500)),
+]);
+
 async function routeWork() {
   // Both at once: the settings carry the heading, the work carries the grid,
   // and neither waits on the other.
-  const [{ items: all, clients = [] }, { heads }] = await Promise.all([work(), site()]);
+  const [{ items: all, clients = [] }, { heads }] = await Promise.all([work(), site(), typeReady()]);
 
   /*
    * One grid, in the order set in the admin — no category headings. The work
