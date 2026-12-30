@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Azeret+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=JetBrains+Mono:wght@400..700&family=Space+Grotesk:wght@500..700&display=swap" rel="stylesheet">
 <style>
   /* No Britanica — the mark is outlines now. */
 
@@ -16,15 +16,22 @@
     --paper: #ecedea; --dim: #7b828d;
     --line: rgba(236,237,234,.1); --line-strong: rgba(236,237,234,.22);
     --good: #8fd39a; --bad: #f0a79d;
-    --font: "Archivo","Helvetica Neue",Arial,sans-serif;
-    --mono: "Azeret Mono",ui-monospace,"SF Mono",Menlo,monospace;
+    /* The three faces MOS uses, in the jobs it gives them (mos/src/theme/tokens.ts):
+       Inter to read and type, Space Grotesk for headings, JetBrains Mono for
+       labels, counts and code. */
+    --font: "Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    --display: "Space Grotesk",var(--font);
+    --mono: "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+    /* Everything you type into or choose from, whole: size, leading and face.
+       A field takes `font: var(--entry)` and sets nothing of its own. */
+    --entry: 400 14px/1.5 var(--font);
     --scroll: #00e5ff;
     color-scheme: dark;
   }
   * { box-sizing: border-box; margin: 0; }
   body { background: var(--ink); color: var(--paper); font-family: var(--font); padding: 34px 30px 90px; -webkit-font-smoothing: antialiased; }
   .stencil { font-family: var(--mono); font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
-  h1 { font-size: 26px; font-weight: 700; letter-spacing: -.04em; margin: 8px 0 0; }
+  h1 { font-family: var(--display); font-size: 28px; font-weight: 600; letter-spacing: -.03em; margin: 8px 0 0; }
   .wrap { max-width: 1500px; margin: 0 auto; }
 
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 20px; }
@@ -55,7 +62,7 @@
 
   .search {
     flex: 0 1 260px; height: var(--control);
-    font-family: var(--mono); font-size: 11px; color: var(--paper);
+    font: var(--entry); color: var(--paper);
     background: var(--panel); border: 1px solid var(--line); border-radius: 2px;
     padding: 0 11px;
   }
@@ -192,7 +199,7 @@
   .field input[type=date],
   .np-lib-row input[type=text] {
     width: 100%; height: var(--control);
-    font-family: var(--mono); font-size: 11px; color: var(--paper);
+    font: var(--entry); color: var(--paper);
     background: var(--panel-hi); border: 1px solid var(--line); border-radius: 2px; padding: 0 9px;
   }
   .field input[type=text]:focus,
@@ -204,16 +211,13 @@
 
   .intro {
     width: 100%; min-height: 62px; resize: vertical; padding: 8px 9px;
-    font-family: var(--font); font-size: 12px; line-height: 1.55; color: var(--paper);
+    font: var(--entry); color: var(--paper);
     background: var(--panel-hi); border: 1px solid var(--line); border-radius: 2px;
   }
   .intro:focus { outline: none; border-color: var(--line-strong); }
-  /* A list, not a paragraph: monospaced so the lines you are counting look
-     like lines, and never wrapped into looking like two of them. */
-  .intro.is-lines {
-    font-family: var(--mono); font-size: 11px; line-height: 1.8;
-    white-space: pre; overflow-x: auto;
-  }
+  /* A list, not a paragraph: a long line is never wrapped into looking like
+     two of them. */
+  .intro.is-lines { white-space: pre; overflow-x: auto; }
 
   /* ---------- modal ---------- */
 
@@ -278,7 +282,7 @@
   }
   /* Where the next thing added will go: under this one. */
   .case-block.is-on { border-color: var(--line-strong); background: var(--panel); }
-  .case-block .rich { min-height: 70px; max-height: 420px; font-size: 14px; border-radius: 2px; }
+  .case-block .rich { min-height: 70px; max-height: 420px; border-radius: 2px; }
   .case-moves { display: flex; flex-direction: column; gap: 4px; }
   .case-block > .field > img { display: block; max-width: 100%; max-height: 420px; border-radius: 2px; }
   .case-set { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -324,15 +328,15 @@
   .head-row .intro { min-height: 0; }
   .head-row input[type=text] {
     width: 100%; height: var(--control);
-    font-family: var(--font); font-size: 13px; color: var(--paper);
+    font: var(--entry); color: var(--paper);
     background: var(--panel-hi); border: 1px solid var(--line); border-radius: 2px; padding: 0 9px;
   }
 
   .social-row { display: grid; grid-template-columns: 180px minmax(0,1fr) auto; gap: 8px; margin-bottom: 6px; }
-  .social-row .tag-input { height: var(--control); font-size: 11px; }
+  .social-row .tag-input { height: var(--control); }
   .history-input {
     width: 100%; min-height: 240px; resize: vertical; padding: 12px;
-    font-family: var(--mono); font-size: 11px; line-height: 1.7; color: var(--paper);
+    font: var(--entry); color: var(--paper);
     background: var(--panel-hi); border: 1px solid var(--line); border-radius: 2px;
     white-space: pre;
   }
@@ -345,7 +349,7 @@
   .tag-row.is-off .tag-input { opacity: .45; text-decoration: line-through; }
   .tag-input {
     width: 100%; height: 26px; padding: 0 8px;
-    font-family: var(--mono); font-size: 10px; color: var(--paper);
+    font: var(--entry); color: var(--paper);
     background: var(--panel-hi); border: 1px solid var(--line); border-radius: 2px;
   }
   .tag-used {
@@ -406,7 +410,7 @@
   .dd-btn {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
     width: 100%; height: var(--control); padding: 0 9px;
-    font-family: var(--mono); font-size: 11px; color: var(--paper);
+    font: var(--entry); color: var(--paper);
     background: var(--panel-hi); border: 1px solid var(--line); border-radius: 2px;
     cursor: pointer; text-align: left;
   }
@@ -430,7 +434,7 @@
 
   .dd-option {
     padding: 7px 9px; border-radius: 2px; cursor: pointer;
-    font-family: var(--mono); font-size: 11px; color: var(--dim); white-space: nowrap;
+    font: var(--entry); color: var(--dim); white-space: nowrap;
   }
   .dd-option:hover, .dd-option.is-active { background: rgba(236,237,234,.08); color: var(--paper); }
   .dd-option[aria-selected="true"] { color: var(--paper); }
@@ -534,7 +538,7 @@
 
   form.login { display: flex; flex-direction: column; gap: 10px; }
   form.login input {
-    font-family: var(--font); font-size: 14px; padding: 11px 12px;
+    font: var(--entry); padding: 11px 12px;
     background: var(--panel-hi); color: var(--paper);
     border: 1px solid var(--line); border-radius: 2px;
   }
@@ -744,8 +748,7 @@
     padding: 16px 18px;
     border: 1px solid var(--line); border-radius: 0 0 2px 2px;
     background: var(--panel-hi);
-    font-family: var(--font); font-size: 15px; line-height: 1.7;
-    color: rgba(236,237,234,.9);
+    font: var(--entry); color: var(--paper);
     overflow-wrap: break-word;
   }
   .rich:focus { outline: none; border-color: var(--line-strong); }
@@ -772,7 +775,7 @@
   .editor textarea:where(:not([data-field])) {
     width: 100%; min-height: 420px; resize: vertical;
     border-radius: 0 0 2px 2px;
-    font-family: var(--mono); font-size: 12px; line-height: 1.65; color: var(--paper);
+    font: var(--entry); color: var(--paper);
     background: var(--panel-hi); border: 1px solid var(--line); border-radius: 2px; padding: 12px;
   }
   .editor textarea:where(:not([data-field])):focus { outline: none; border-color: var(--line-strong); }
@@ -1526,7 +1529,7 @@ async function renderProject(ref) {
       <div class="editor">
         <div class="field">
           <span class="stencil">Title</span>
-          <input type="text" data-field="title" value="${escape(item.title)}" maxlength="255" style="font-size:15px;height:38px">
+          <input type="text" data-field="title" value="${escape(item.title)}" maxlength="255">
         </div>
         <div class="field">
           <span class="stencil">Intro, what the work was in your words</span>
@@ -2027,7 +2030,7 @@ async function renderPost(id) {
     <form class="editor" id="editor">
       <div class="field">
         <span class="stencil">Title</span>
-        <input type="text" name="title" value="${escape(post.title)}" required style="font-size:15px;height:38px">
+        <input type="text" name="title" value="${escape(post.title)}" required>
       </div>
 
       <div class="editor-row">

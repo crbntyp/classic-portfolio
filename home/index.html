@@ -1546,41 +1546,8 @@ async function routeProject(id) {
     if (res.ok) detail = (await res.json()).data;
   } catch { /* the summary is enough to render something honest */ }
 
-  let modules = detail?.modules ?? [];
-
-  /*
-   * A project opens with its intro. Where one was written, a case study that
-   * begins with text was the older version of the same opening, so that block
-   * comes out — otherwise the page says it twice, once at the top and once
-   * halfway down. Where none was, that first block becomes the opening.
-   */
-  /*
-   * A text module turned into a plain sentence. Stripping the tags with a regex
-   * left the entities behind, so "Oswald &amp; Gravy" was escaped a second time
-   * on the way out and rendered as "Oswald &amp;amp; Gravy". DOMParser decodes
-   * them properly and, unlike innerHTML, neither runs scripts nor fetches
-   * anything.
-   */
-  const plainText = (html) => (new DOMParser()
-    .parseFromString(html, 'text/html').body.textContent || '')
-    .replace(/\s+/g, ' ').trim();
-
-  // Whether there is a case study at all, asked before any of it is used up:
-  // the only text block of a text-only project becomes the opening.
-  const hadCaseStudy = modules.length > 0;
-
-  let standfirst = summary.intro?.trim() || '';
-  if (summary.intro?.trim() && modules[0]?.type === 'text') {
-    modules = modules.slice(1);
-  }
-  if (!summary.intro && !standfirst && modules[0]?.type === 'text') {
-    standfirst = plainText(modules[0].html);
-    modules = modules.slice(1);
-  }
-  // A write-up that opens with the project's own name repeats the heading it
-  // sits under, so that opening is dropped.
-  const titlePrefix = new RegExp(`^${summary.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s:—-]*`, 'i');
-  standfirst = standfirst.replace(titlePrefix, '').trim();
+  const modules = detail?.modules ?? [];
+  const intro = summary.intro?.trim();
 
   const body = modules.map((m) => {
     if (m.type === 'text') return `<div class="module-text">${m.html}</div>`;
@@ -1644,8 +1611,6 @@ async function routeProject(id) {
 
   // An empty body and one that could not be read are different things to say.
   function emptyBody() {
-    // Its only block became the opening. Nothing is missing — say nothing.
-    if (hadCaseStudy) return '';
     return detail
       ? '<div class="empty"><b>No case study yet.</b> The cover and the facts above are all there is so far.</div>'
       : '<div class="empty"><b>The case study could not be read.</b> Reload the page to try again.</div>';
@@ -1658,7 +1623,7 @@ async function routeProject(id) {
     <div class="project-head">
       <span class="stencil">${escape(categoryLabel(summary.kind))}</span>
       <h1>${escape(summary.name)}</h1>
-      ${standfirst ? `<p class="lede">${escape(standfirst)}</p>` : ''}
+      ${intro ? `<p class="lede">${escape(intro)}</p>` : ''}
       ${live ? `
         <div class="btn-row">
           <a class="btn btn-solid" href="${live.path}">Open ${escape(live.label)} ${icons.external}</a>

@@ -34,8 +34,6 @@ try { draft = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { fail(`draft.
 const pictures = [...new Set([draft.cover, ...(draft.blocks ?? []).flatMap((b) => b.set ?? b.image ?? [])].filter(Boolean))];
 for (const key of ['title', 'kind', 'intro']) if (!draft[key]?.trim()) fail(`it needs ${key}`);
 if (!pictures.length) fail('it needs at least one picture');
-// The page opens with the intro and drops a case study's opening text in its favour.
-if (draft.blocks?.[0]?.text) fail('start with a picture: the page skips opening text when there is an intro');
 for (const name of pictures) {
   if (!/^[A-Za-z0-9._-]+$/.test(name)) fail(`picture names are plain letters, numbers, dots and dashes: ${name}`);
   if (!existsSync(join(dir, name))) fail(`no picture called ${name}`);
