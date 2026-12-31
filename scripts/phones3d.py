@@ -1,6 +1,7 @@
 """
 Real screenshots on 3D iPhones lying across black ribs, rendered with Cycles.
-Sideways screenshots, from a game, get sideways phones on desert sand instead.
+Sideways screenshots, from a game, get sideways phones instead, on desert sand or,
+with `:turf` after the shot (first:turf), on a mown pitch under floodlights.
 Runs in its own Blender with no window, so nothing open in Blender is touched.
 
   /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P scripts/phones3d.py -- \
@@ -16,9 +17,11 @@ import math
 import sys
 
 import bpy
+import numpy as np
 from mathutils import Euler, Vector
 
 shot, out, width, samples, *screens = sys.argv[sys.argv.index('--') + 1:]
+shot, _, ground = shot.partition(':')
 width, samples = int(width), int(samples)
 
 W, H, D = 7.19, 15.0, 0.88          # body
@@ -26,6 +29,7 @@ CORNER = 1.13
 BEZEL = 0.26                        # edge of the body to the picture
 PINK, AMBER, COOL = (1.0, 0.03, 0.3), (1.0, 0.42, 0.08), (0.72, 0.84, 1.0)
 SUN, DUSK = (1.0, 0.56, 0.24), (0.3, 0.42, 1.0)
+FLOOD = (0.9, 0.97, 1.0)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -71,7 +75,8 @@ def screen_material(path):
     links.new(tex.outputs['Color'], b.inputs['Emission Color'])
     b.inputs['Emission Strength'].default_value = 1.25
     # Barely shiny: a light mirrored in the picture washes the app out.
-    b.inputs['Specular IOR Level'].default_value = 0.06
+    # Floodlights are small and bright enough to show even at that.
+    b.inputs['Specular IOR Level'].default_value = 0 if ground == 'turf' else 0.06
     return m
 
 
@@ -215,6 +220,62 @@ def dunes(turn, reach=(58, 42), cell=0.16):
     return link(mesh, 'Sand', sand_material())
 
 
+def turf(turn, reach=(60, 46), seed=7):
+    """
+    A mown pitch: blades leaning one way in one stripe and back in the next, and
+    a painted line. No tip is above zero, which is where the phones lie.
+    """
+    rng = np.random.default_rng(seed)
+    n = 1_300_000
+    x, y = rng.uniform(-reach[0], reach[0], n), rng.uniform(-reach[1], reach[1], n)
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    along = x * c + y * s
+    across = -x * s + y * c
+    lean = np.where(np.floor((across + 6) / 24) % 2 == 0, 1, -1)
+    tall = rng.uniform(1.3, 2.0, n)
+    swing = rng.normal(0, .5, n)
+    lx, ly = (lean * .75 + rng.normal(0, .35, n)), swing
+    tip = np.stack([lx * c - ly * s, lx * s + ly * c], 1) * tall[:, None] * .75
+    a = rng.uniform(0, math.pi, n)
+    side = np.stack([np.cos(a), np.sin(a)], 1) * rng.uniform(.05, .085, n)[:, None]
+    root = np.stack([x, y], 1)
+    top = -rng.uniform(.03, .55, n)
+    low = np.full(n, -2.0)
+    mid = root + tip * .35
+    verts = np.concatenate([np.column_stack([root - side, low]), np.column_stack([root + side, low]),
+                            np.column_stack([mid + side * .8, low * .4 + top * .6]), np.column_stack([mid - side * .8, low * .4 + top * .6]),
+                            np.column_stack([root + tip, top])])
+    k = np.arange(n)
+    tris = np.concatenate([np.stack(t, 1) for t in ((k, k + n, k + 2 * n), (k, k + 2 * n, k + 3 * n), (k + 3 * n, k + 2 * n, k + 4 * n))])
+    mesh = bpy.data.meshes.new('Turf')
+    mesh.vertices.add(len(verts)); mesh.vertices.foreach_set('co', verts.astype('f4').ravel())
+    mesh.loops.add(tris.size); mesh.loops.foreach_set('vertex_index', tris.astype('i4').ravel())
+    mesh.polygons.add(len(tris)); mesh.polygons.foreach_set('loop_start', np.arange(0, tris.size, 3, dtype='i4'))
+    mesh.update(calc_edges=True)
+    # Every blade its own green, darker at the root; white where the line is.
+    shade = rng.uniform(.6, 1.25, n)[:, None]
+    green = np.array([.035, .17, .03]) * shade + np.array([.03, .02, 0]) * rng.uniform(0, 1, n)[:, None]
+    green *= np.where(lean > 0, 1.25, .8)[:, None]
+    line = np.abs(across - LINE) < 2.4 + rng.normal(0, .12, n)
+    green[line] = np.array([.78, .8, .76]) * rng.uniform(.75, 1, line.sum())[:, None]
+    rgba = np.ones((5 * n, 4), 'f4')
+    for part, dark in enumerate((.25, .25, .75, .75, 1)):
+        rgba[part * n:(part + 1) * n, :3] = green * dark
+    mesh.color_attributes.new('Blade', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', rgba.ravel())
+    m = material('Turf', (0, .1, 0), .55)
+    nodes, links = m.node_tree.nodes, m.node_tree.links
+    b = next(q for q in nodes if q.type == 'BSDF_PRINCIPLED')
+    b.inputs['Specular IOR Level'].default_value = .25
+    colour = nodes.new('ShaderNodeVertexColor')
+    colour.layer_name = 'Blade'
+    links.new(colour.outputs['Color'], b.inputs['Base Color'])
+    soil = bpy.data.meshes.new('Soil')
+    X, Y = reach
+    soil.from_pydata([(-X, -Y, -2), (X, -Y, -2), (X, Y, -2), (-X, Y, -2)], [], [(0, 1, 2, 3)])
+    link(soil, 'Soil', material('Soil', (.012, .018, .008), 1))
+    return link(mesh, 'Turf', m)
+
+
 def light(at, aim, size, power, colour):
     data = bpy.data.lights.new('Light', 'AREA')
     data.shape, data.size, data.size_y, data.energy, data.color = 'RECTANGLE', size[0], size[1], power, colour
@@ -240,7 +301,11 @@ sizes = [bpy.data.images.load(p).size for p in screens]
 sideways = sizes[0][0] > sizes[0][1]
 far = 1
 if sideways:
-    dunes(16)
+    LINE = 0 if shot == 'first' else 0.2
+    if ground == 'turf':
+        turf(-24)
+    else:
+        dunes(16)
     if shot == 'first':
         ratio = 3 / 2
         phone(screens[0], (-2.6, 4.7, 0), 7, sideways=True)
@@ -267,7 +332,9 @@ else:
     camera((0, -34, 60), (0, 0.1, 0), 44)
     far = 1.35
 
-if sideways:        # a low sun across the ripples, and a blue sky filling the shadows
+if ground == 'turf':  # floodlights from two corners, low enough for the blades to show
+    lights = (((-30, 26, 24), (9, 6), 22000, FLOOD), ((34, 20, 26), (9, 6), 17000, FLOOD), ((0, -14, 46), (34, 20), 1300, COOL))
+elif sideways:      # a low sun across the ripples, and a blue sky filling the shadows
     lights = (((-34, 22, 11), (10, 6), 26000, SUN), ((34, 16, 26), (30, 16), 5200, DUSK), ((0, -14, 46), (34, 20), 1500, COOL))
 else:
     lights = (((-26, 16, 20), (26, 5), 9000, PINK), ((30, 12, 16), (22, 5), 7000, AMBER),
