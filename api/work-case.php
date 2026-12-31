@@ -85,6 +85,10 @@ function packSet(array $items): array
  */
 function phoneScreen(array $picture): array
 {
+    // Sideways, from a game: shown wider than the small copy is.
+    if ($picture['width'] > $picture['height'] * 2) {
+        return $picture;
+    }
     $picture['url'] = workImage($picture['url'], true);
     $ratio = $picture['height'] / $picture['width'];
     if ($ratio < 2.1 || $ratio > 2.2) {

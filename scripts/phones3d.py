@@ -1,11 +1,13 @@
 """
 Real screenshots on 3D iPhones lying across black ribs, rendered with Cycles.
+Sideways screenshots, from a game, get sideways phones on desert sand instead.
 Runs in its own Blender with no window, so nothing open in Blender is touched.
 
   /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P scripts/phones3d.py -- \
       <shot> <out.png> <width> <samples> <one.png> <two.png> [...]
 
   shot   "banner"  5 phones across a wide strip; the middle one is all a phone shows
+                   (sideways: 8, in two rows running off the edges)
          "first"   2 phones, close up, 3:2
 
 One unit is one centimetre. The phones are modelled at an iPhone's real size.
@@ -23,6 +25,7 @@ W, H, D = 7.19, 15.0, 0.88          # body
 CORNER = 1.13
 BEZEL = 0.26                        # edge of the body to the picture
 PINK, AMBER, COOL = (1.0, 0.03, 0.3), (1.0, 0.42, 0.08), (0.72, 0.84, 1.0)
+SUN, DUSK = (1.0, 0.56, 0.24), (0.3, 0.42, 1.0)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -79,6 +82,25 @@ next(n for n in HOLE.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Spe
 RIB = material('Rib', (0.011, 0.011, 0.013), 0.3, coat=0.35)
 
 
+def sand_material():
+    """Sand, with a grain too fine to model."""
+    m = material('Sand', (0.56, 0.29, 0.11), 0.95)
+    nodes, links = m.node_tree.nodes, m.node_tree.links
+    b = next(n for n in nodes if n.type == 'BSDF_PRINCIPLED')
+    b.inputs['Specular IOR Level'].default_value = 0.1
+    where = nodes.new('ShaderNodeTexCoord')
+    grain = nodes.new('ShaderNodeTexNoise')
+    grain.inputs['Scale'].default_value = 16
+    grain.inputs['Detail'].default_value = 4
+    bump = nodes.new('ShaderNodeBump')
+    bump.inputs['Strength'].default_value = 0.35
+    bump.inputs['Distance'].default_value = 0.05
+    links.new(where.outputs['Object'], grain.inputs['Vector'])
+    links.new(grain.outputs[0], bump.inputs['Height'])
+    links.new(bump.outputs['Normal'], b.inputs['Normal'])
+    return m
+
+
 def slab(name, w, h, r, z0, z1, mat, bevel=0.0):
     """A rounded rectangle with thickness, its long edges softened."""
     pts = outline(w, h, r)
@@ -96,7 +118,7 @@ def slab(name, w, h, r, z0, z1, mat, bevel=0.0):
     return ob
 
 
-def phone(path, at, turn, tip=(0, 0)):
+def phone(path, at, turn, tip=(0, 0), sideways=False):
     parts = [slab('Body', W, H, CORNER, 0, D, TITANIUM, bevel=0.13),
              slab('Glass', W - 0.17, H - 0.17, CORNER - 0.085, D - 0.02, D + 0.012, GLASS, bevel=0.01)]
     sw, sh = W - 2 * BEZEL, H - 2 * BEZEL
@@ -106,7 +128,9 @@ def phone(path, at, turn, tip=(0, 0)):
     uv = mesh.uv_layers.new()
     for loop in mesh.loops:
         x, y = pts[loop.vertex_index]
-        uv.data[loop.index].uv = (x / sw + 0.5, y / sh + 0.5)
+        u, v = x / sw + 0.5, y / sh + 0.5
+        # Turned a quarter left, the top of the phone is the left of the picture.
+        uv.data[loop.index].uv = (1 - v, u) if sideways else (u, v)
     parts.append(link(mesh, 'Screen', screen_material(path)))
     island = slab('Island', sw * 0.29, sh * 0.04, sh * 0.0199, D + 0.015, D + 0.018, HOLE)
     island.location.y = sh * (0.5 - 0.035)
@@ -127,7 +151,7 @@ def phone(path, at, turn, tip=(0, 0)):
     for p in parts:
         p.parent = root
     root.location = at
-    root.rotation_euler = Euler((math.radians(tip[0]), math.radians(tip[1]), math.radians(turn)))
+    root.rotation_euler = Euler((math.radians(tip[0]), math.radians(tip[1]), math.radians(turn + (90 if sideways else 0))))
     return root
 
 
@@ -163,6 +187,34 @@ def ribs(turn, reach=46, pitch=0.98, thick=0.58):
     return root
 
 
+def dunes(turn, reach=(58, 42), cell=0.16):
+    """
+    Wind ripples: a steep side and a gentle one, wandering, on a slow swell.
+    No crest is above zero, which is where the phones lie.
+    """
+    nx, ny = int(2 * reach[0] / cell), int(2 * reach[1] / cell)
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    verts = []
+    for j in range(ny + 1):
+        y0 = -reach[1] + j * cell
+        for i in range(nx + 1):
+            x0 = -reach[0] + i * cell
+            x, y = x0 * c + y0 * s, y0 * c - x0 * s
+            wander = 1.5 * math.sin(x * 0.11 + 0.6) + 0.8 * math.sin(x * 0.27 + y * 0.09) + 0.35 * math.sin(x * 0.61 - y * 0.2 + 2)
+            p = ((y + wander) / 1.75) % 1
+            ridge = p / 0.7 if p < 0.7 else (1 - p) / 0.3
+            ridge = ridge * ridge * (3 - 2 * ridge)
+            deep = 0.62 + 0.2 * math.sin(x * 0.19 + y * 0.13) + 0.12 * math.sin(x * 0.43 - y * 0.31)
+            swell = 0.55 * (math.sin(x0 * 0.09 + 1) * math.cos(y0 * 0.12) - 1)
+            verts.append((x0, y0, -0.02 - (1 - ridge) * deep + swell))
+    row = nx + 1
+    faces = [(j * row + i, j * row + i + 1, (j + 1) * row + i + 1, (j + 1) * row + i) for j in range(ny) for i in range(nx)]
+    mesh = bpy.data.meshes.new('Sand')
+    mesh.from_pydata(verts, [], faces)
+    mesh.polygons.foreach_set('use_smooth', [True] * len(faces))
+    return link(mesh, 'Sand', sand_material())
+
+
 def light(at, aim, size, power, colour):
     data = bpy.data.lights.new('Light', 'AREA')
     data.shape, data.size, data.size_y, data.energy, data.color = 'RECTANGLE', size[0], size[1], power, colour
@@ -184,23 +236,44 @@ def camera(at, aim, lens, roll=0.0):
     scene.camera = ob
 
 
-ribs(24)
-if shot == 'first':
+sizes = [bpy.data.images.load(p).size for p in screens]
+sideways = sizes[0][0] > sizes[0][1]
+far = 1
+if sideways:
+    dunes(16)
+    if shot == 'first':
+        ratio = 3 / 2
+        phone(screens[0], (-2.6, 4.7, 0), 7, sideways=True)
+        phone(screens[1], (2.9, -4.9, 0), -8, sideways=True)
+        camera((0.6, -24, 38), (0.2, -0.3, 0), 62)
+    else:
+        ratio = 4096 / 1400
+        for n, (path, turn) in enumerate(zip(screens, (6, -5, 7, -6, -7, 5, -6, 8))):
+            back = n < 4
+            phone(path, ((n % 4 - 1.5) * 17.6 + (-3.4 if back else 3.4), 4.9 if back else -5.1, 0), turn, sideways=True)
+        camera((0, -32, 58), (0, 0, 0), 46)
+        far = 1.35
+elif shot == 'first':
+    ribs(24)
     ratio = 3 / 2
     phone(screens[0], (-5.9, 0.5, 0), 11)
     phone(screens[1], (6.3, -0.5, 0), -31)
     camera((0.4, -25, 40), (0.3, -0.3, 0), 61)
-    far = 1
 else:
+    ribs(24)
     ratio = 4096 / 1400
     for n, (path, turn) in enumerate(zip(screens, (13, -11, 9, -14, 12))):
         phone(path, ((n - 2) * 11.4, 0.9 if n % 2 else -0.9, 0), turn)
     camera((0, -34, 60), (0, 0.1, 0), 44)
     far = 1.35
 
+if sideways:        # a low sun across the ripples, and a blue sky filling the shadows
+    lights = (((-34, 22, 11), (10, 6), 26000, SUN), ((34, 16, 26), (30, 16), 5200, DUSK), ((0, -14, 46), (34, 20), 1500, COOL))
+else:
+    lights = (((-26, 16, 20), (26, 5), 9000, PINK), ((30, 12, 16), (22, 5), 7000, AMBER),
+              ((4, 34, 22), (50, 6), 11000, COOL), ((0, -10, 46), (34, 20), 2600, COOL))
 # The banner is a wider scene, so its lights stand further off and burn brighter to match.
-for at, size, power, colour in (((-26, 16, 20), (26, 5), 9000, PINK), ((30, 12, 16), (22, 5), 7000, AMBER),
-                                ((4, 34, 22), (50, 6), 11000, COOL), ((0, -10, 46), (34, 20), 2600, COOL)):
+for at, size, power, colour in lights:
     light(tuple(far * v for v in at), (2, 0, 0), tuple(far * v for v in size), power * far * far, colour)
 
 world = bpy.data.worlds.new('World')
@@ -221,7 +294,8 @@ scene.cycles.max_bounces = 6
 # The screenshots keep their own colours; a film look would grey them.
 scene.view_settings.view_transform = 'Standard'
 # The site lays a dark tint over every banner so the title can be read.
-scene.view_settings.exposure = 1.15 if shot == 'banner' else 0
+# A game's bright screens need less help, or they drown the link in the corner.
+scene.view_settings.exposure = 0 if shot == 'first' else 0.1 if sideways else 1.15
 scene.render.resolution_x = width
 scene.render.resolution_y = round(width / ratio)
 scene.render.resolution_percentage = 100

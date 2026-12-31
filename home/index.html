@@ -474,6 +474,8 @@
     color: var(--dim);
     text-decoration: none;
     margin-bottom: 26px;
+    /* Readable over a bright banner, unseen over a dark one. */
+    text-shadow: 0 0 3px #0d0e12, 0 0 8px #0d0e12, 0 0 16px #0d0e12, 0 0 16px #0d0e12;
   }
   .back:hover { color: var(--paper); }
 
@@ -842,6 +844,26 @@
     .phones-row::-webkit-scrollbar { display: none; }
     .phone { scroll-snap-align: center; }
     .phone:nth-child(3n+2) { margin-top: 0; }
+  }
+  /* A game is played sideways, so its phones lie on their sides, one above the
+     other and stepped. --w is still the phone's short side. */
+  .phones-row.sideways {
+    --w: 29.5cqw;
+    flex-flow: column nowrap; align-items: flex-start; gap: 5cqw; padding: 8cqw; overflow: visible;
+  }
+  .sideways .phone { width: calc(var(--w) * 2.086); }
+  .sideways .phone:nth-child(n) { margin-top: 0; }
+  .sideways .phone:nth-child(even) { align-self: flex-end; }
+  .sideways .phone-screen { aspect-ratio: 2622 / 1206; }
+  .sideways .phone-screen::after { top: 50%; left: 1.5%; translate: 0 -50%; width: 4%; height: 29%; }
+  .sideways .phone::before, .sideways .phone::after { right: auto; height: calc(var(--w) * .012); }
+  .sideways .phone::before {
+    top: auto; bottom: calc(var(--w) * -.007); left: 17%; width: 23%;
+    background: linear-gradient(to right, #a4a7aa 0 15%, transparent 0 34%, #a4a7aa 0 62%, transparent 0 72%, #a4a7aa 0);
+  }
+  .sideways .phone::after { top: calc(var(--w) * -.007); left: 28%; width: 11%; }
+  @media (max-width: 720px) {
+    .phones-row.sideways { --w: 40cqw; padding: 7cqw 5cqw; }
   }
 
   /* Next and previous, so a project is not a dead end. */
@@ -1567,7 +1589,8 @@ function phoneStage(screens, colour) {
         <rect x="50.5" y="2.5" width="20" height="8" rx="2"/><path d="M74.5 4.500v4a2.200 2.200 0 0 0 0-4Z" opacity=".45"/>
       </svg></div>`;
   };
-  return `<div class="phones"${/^#[0-9a-f]{6}$/.test(colour) ? ` style="background:${colour}"` : ''}><div class="phones-row">${screens.map((s) => `
+  const sideways = screens.every((s) => s.width > s.height * 2);
+  return `<div class="phones"${/^#[0-9a-f]{6}$/.test(colour) ? ` style="background:${colour}"` : ''}><div class="phones-row${sideways ? ' sideways' : ''}">${screens.map((s) => `
     <div class="phone"><div class="phone-screen">${/^#[0-9a-f]{6}$/.test(s.bar) ? bar(s.bar) : ''}
       <img src="${escape(s.url)}" alt="" loading="lazy"></div></div>`).join('')}</div></div>`;
 }
