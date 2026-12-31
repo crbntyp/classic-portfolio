@@ -74,7 +74,7 @@ try {
         } elseif (isset($block['image'])) {
             $blocks[] = ['type' => 'image', 'caption' => $caption] + $picture($block['image']);
         } elseif (isset($block['set'])) {
-            $blocks[] = ['type' => 'collection', 'rows' => [array_map($picture, $block['set'])], 'repack' => true, 'phones' => !empty($block['phones']), 'caption' => $caption];
+            $blocks[] = ['type' => 'collection', 'rows' => [array_map($picture, $block['set'])], 'repack' => true, 'phones' => $block['phones'] ?? false, 'caption' => $caption];
         } else {
             stop('a block has to have text, image or set.');
         }

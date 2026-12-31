@@ -1,0 +1,231 @@
+"""
+Real screenshots on 3D iPhones lying across black ribs, rendered with Cycles.
+Runs in its own Blender with no window, so nothing open in Blender is touched.
+
+  /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P scripts/phones3d.py -- \
+      <shot> <out.png> <width> <samples> <one.png> <two.png> [...]
+
+  shot   "banner"  5 phones across a wide strip; the middle one is all a phone shows
+         "first"   2 phones, close up, 3:2
+
+One unit is one centimetre. The phones are modelled at an iPhone's real size.
+"""
+import math
+import sys
+
+import bpy
+from mathutils import Euler, Vector
+
+shot, out, width, samples, *screens = sys.argv[sys.argv.index('--') + 1:]
+width, samples = int(width), int(samples)
+
+W, H, D = 7.19, 15.0, 0.88          # body
+CORNER = 1.13
+BEZEL = 0.26                        # edge of the body to the picture
+PINK, AMBER, COOL = (1.0, 0.03, 0.3), (1.0, 0.42, 0.08), (0.72, 0.84, 1.0)
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+
+
+def link(mesh, name, *mats):
+    ob = bpy.data.objects.new(name, mesh)
+    scene.collection.objects.link(ob)
+    for m in mats:
+        mesh.materials.append(m)
+    return ob
+
+
+def outline(w, h, r, steps=24):
+    """A rounded rectangle, anticlockwise from the bottom right."""
+    pts = []
+    for cx, cy, start in ((w / 2 - r, -h / 2 + r, -90), (w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90), (-w / 2 + r, -h / 2 + r, 180)):
+        for i in range(steps + 1):
+            a = math.radians(start + 90 * i / steps)
+            pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return pts
+
+
+def material(name, colour, rough, metal=0.0, coat=0.0):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    b.inputs['Base Color'].default_value = (*colour, 1)
+    b.inputs['Roughness'].default_value = rough
+    b.inputs['Metallic'].default_value = metal
+    b.inputs['Coat Weight'].default_value = coat
+    b.inputs['Coat Roughness'].default_value = 0.08
+    return m
+
+
+def screen_material(path):
+    m = material('Screen', (0, 0, 0), 0.12)
+    nodes, links = m.node_tree.nodes, m.node_tree.links
+    b = next(n for n in nodes if n.type == 'BSDF_PRINCIPLED')
+    tex = nodes.new('ShaderNodeTexImage')
+    tex.image = bpy.data.images.load(path)
+    tex.interpolation = 'Cubic'
+    links.new(tex.outputs['Color'], b.inputs['Emission Color'])
+    b.inputs['Emission Strength'].default_value = 1.25
+    # Barely shiny: a light mirrored in the picture washes the app out.
+    b.inputs['Specular IOR Level'].default_value = 0.06
+    return m
+
+
+TITANIUM = material('Titanium', (0.42, 0.42, 0.44), 0.24, metal=1.0)
+GLASS = material('Glass', (0.002, 0.002, 0.002), 0.06)
+HOLE = material('Hole', (0, 0, 0), 0.6)
+next(n for n in HOLE.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Specular IOR Level'].default_value = 0
+RIB = material('Rib', (0.011, 0.011, 0.013), 0.3, coat=0.35)
+
+
+def slab(name, w, h, r, z0, z1, mat, bevel=0.0):
+    """A rounded rectangle with thickness, its long edges softened."""
+    pts = outline(w, h, r)
+    n = len(pts)
+    mesh = bpy.data.meshes.new(name)
+    verts = [(x, y, z0) for x, y in pts] + [(x, y, z1) for x, y in pts]
+    faces = [tuple(reversed(range(n))), tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+    mesh.from_pydata(verts, [], faces)
+    ob = link(mesh, name, mat)
+    if bevel:
+        mod = ob.modifiers.new('Soft', 'BEVEL')
+        mod.width, mod.segments, mod.limit_method, mod.angle_limit = bevel, 5, 'ANGLE', math.radians(50)
+    for p in mesh.polygons:
+        p.use_smooth = len(p.vertices) == 4
+    return ob
+
+
+def phone(path, at, turn, tip=(0, 0)):
+    parts = [slab('Body', W, H, CORNER, 0, D, TITANIUM, bevel=0.13),
+             slab('Glass', W - 0.17, H - 0.17, CORNER - 0.085, D - 0.02, D + 0.012, GLASS, bevel=0.01)]
+    sw, sh = W - 2 * BEZEL, H - 2 * BEZEL
+    pts = outline(sw, sh, CORNER - BEZEL)
+    mesh = bpy.data.meshes.new('Screen')
+    mesh.from_pydata([(x, y, D + 0.0145) for x, y in pts], [], [tuple(range(len(pts)))])
+    uv = mesh.uv_layers.new()
+    for loop in mesh.loops:
+        x, y = pts[loop.vertex_index]
+        uv.data[loop.index].uv = (x / sw + 0.5, y / sh + 0.5)
+    parts.append(link(mesh, 'Screen', screen_material(path)))
+    island = slab('Island', sw * 0.29, sh * 0.04, sh * 0.0199, D + 0.015, D + 0.018, HOLE)
+    island.location.y = sh * (0.5 - 0.035)
+    parts.append(island)
+    # Buttons: side, where up the side, how long.
+    for side, y, long in ((-1, 4.6, 0.55), (-1, 3.0, 1.05), (-1, 1.6, 1.05), (1, 2.5, 1.75)):
+        b = slab('Button', 0.09, long, 0.044, D * 0.32, D * 0.68, TITANIUM, bevel=0.03)
+        b.location = (side * (W / 2 + 0.01), y, 0)
+        parts.append(b)
+    # The socket and the speaker holes along the bottom edge.
+    for x, w in [(0, 0.86)] + [(s * (1.35 + i * 0.27), 0.13) for s in (-1, 1) for i in range(5)]:
+        hole = slab('Hole', w, 0.27 if w > 0.5 else 0.13, 0.13 if w > 0.5 else 0.064, 0, 0.01, HOLE)
+        hole.rotation_euler = (math.pi / 2, 0, 0)
+        hole.location = (x, -H / 2 + 0.004, D / 2)
+        parts.append(hole)
+    root = bpy.data.objects.new('Phone', None)
+    scene.collection.objects.link(root)
+    for p in parts:
+        p.parent = root
+    root.location = at
+    root.rotation_euler = Euler((math.radians(tip[0]), math.radians(tip[1]), math.radians(turn)))
+    return root
+
+
+def ribs(turn, reach=46, pitch=0.98, thick=0.58):
+    """
+    Upright ribbons side by side, each rising and falling a little out of step
+    with the last, so the light runs across them in waves. No crest is above
+    zero, which is where the phones lie.
+    """
+    root = bpy.data.objects.new('Ribs', None)
+    scene.collection.objects.link(root)
+    count, steps = int(2 * reach / pitch), 260
+    for i in range(count):
+        y0 = -reach + i * pitch
+        verts, faces = [], []
+        for s in range(steps + 1):
+            x = -reach + 2 * reach * s / steps
+            swell = math.sin(x * 0.42 + i * 0.36) * 0.75 + math.sin(x * 0.17 - i * 0.21) * 0.5
+            top = -0.02 - (1.25 - swell) * 0.92
+            verts += [(x, y0, top - 3), (x, y0, top), (x, y0 + thick, top), (x, y0 + thick, top - 3)]
+            if s:
+                a = (s - 1) * 4
+                faces += [(a, a + 4, a + 5, a + 1), (a + 1, a + 5, a + 6, a + 2), (a + 2, a + 6, a + 7, a + 3)]
+        mesh = bpy.data.meshes.new('Rib')
+        mesh.from_pydata(verts, [], faces)
+        ob = link(mesh, 'Rib', RIB)
+        for p in mesh.polygons:
+            p.use_smooth = True
+        mod = ob.modifiers.new('Soft', 'BEVEL')
+        mod.width, mod.segments, mod.limit_method, mod.angle_limit = 0.13, 4, 'ANGLE', math.radians(40)
+        ob.parent = root
+    root.rotation_euler.z = math.radians(turn)
+    return root
+
+
+def light(at, aim, size, power, colour):
+    data = bpy.data.lights.new('Light', 'AREA')
+    data.shape, data.size, data.size_y, data.energy, data.color = 'RECTANGLE', size[0], size[1], power, colour
+    ob = bpy.data.objects.new('Light', data)
+    scene.collection.objects.link(ob)
+    ob.location = at
+    ob.rotation_euler = (Vector(aim) - Vector(at)).to_track_quat('-Z', 'Y').to_euler()
+    return ob
+
+
+def camera(at, aim, lens, roll=0.0):
+    data = bpy.data.cameras.new('Camera')
+    data.lens = lens
+    ob = bpy.data.objects.new('Camera', data)
+    scene.collection.objects.link(ob)
+    ob.location = at
+    q = (Vector(aim) - Vector(at)).to_track_quat('-Z', 'Y')
+    ob.rotation_euler = (q.to_matrix() @ Euler((0, 0, math.radians(roll))).to_matrix()).to_euler()
+    scene.camera = ob
+
+
+ribs(24)
+if shot == 'first':
+    ratio = 3 / 2
+    phone(screens[0], (-5.9, 0.5, 0), 11)
+    phone(screens[1], (6.3, -0.5, 0), -31)
+    camera((0.4, -25, 40), (0.3, -0.3, 0), 61)
+    far = 1
+else:
+    ratio = 4096 / 1400
+    for n, (path, turn) in enumerate(zip(screens, (13, -11, 9, -14, 12))):
+        phone(path, ((n - 2) * 11.4, 0.9 if n % 2 else -0.9, 0), turn)
+    camera((0, -34, 60), (0, 0.1, 0), 44)
+    far = 1.35
+
+# The banner is a wider scene, so its lights stand further off and burn brighter to match.
+for at, size, power, colour in (((-26, 16, 20), (26, 5), 9000, PINK), ((30, 12, 16), (22, 5), 7000, AMBER),
+                                ((4, 34, 22), (50, 6), 11000, COOL), ((0, -10, 46), (34, 20), 2600, COOL)):
+    light(tuple(far * v for v in at), (2, 0, 0), tuple(far * v for v in size), power * far * far, colour)
+
+world = bpy.data.worlds.new('World')
+world.use_nodes = True
+next(n for n in world.node_tree.nodes if n.type == 'BACKGROUND').inputs['Color'].default_value = (0.004, 0.004, 0.006, 1)
+scene.world = world
+
+scene.render.engine = 'CYCLES'
+prefs = bpy.context.preferences.addons['cycles'].preferences
+prefs.compute_device_type = 'METAL'
+prefs.get_devices()
+for device in prefs.devices:
+    device.use = device.type == 'METAL'
+scene.cycles.device = 'GPU'
+scene.cycles.samples = samples
+scene.cycles.use_denoising = True
+scene.cycles.max_bounces = 6
+# The screenshots keep their own colours; a film look would grey them.
+scene.view_settings.view_transform = 'Standard'
+# The site lays a dark tint over every banner so the title can be read.
+scene.view_settings.exposure = 1.15 if shot == 'banner' else 0
+scene.render.resolution_x = width
+scene.render.resolution_y = round(width / ratio)
+scene.render.resolution_percentage = 100
+scene.render.image_settings.file_format = 'PNG'
+scene.render.filepath = out
+bpy.ops.render.render(write_still=True)
+print('made', out)

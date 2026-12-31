@@ -10,7 +10,8 @@
  *   {type: "collection", phones: true, rows: [[{url, width, height, bar?}]], caption}
  *   {type: "video",      url, poster}
  *
- * A set with phones is drawn as iPhones holding those screenshots.
+ * A set with phones is drawn as iPhones holding those screenshots, on yellow. The
+ * project's own colour goes in place of true: phones: "#e6007e".
  *
  * Every picture is a file in uploads/work, in two sizes: <name>.webp at up to
  * 2400 wide, and small/<name>.webp at up to 900 for grids.
@@ -157,7 +158,11 @@ function cleanModules(array $blocks): array
             }
             if (!empty($block['phones']) && $rows) {
                 $screens = array_map(static fn($p) => phoneScreen($picture($p)), array_merge(...$rows));
-                $out[] = ['type' => 'collection', 'phones' => true, 'rows' => [$screens], 'caption' => $caption($block)];
+                $colour = strtolower((string) $block['phones']);
+                $out[] = [
+                    'type' => 'collection', 'phones' => preg_match('/^#[0-9a-f]{6}$/', $colour) ? $colour : true,
+                    'rows' => [$screens], 'caption' => $caption($block),
+                ];
                 continue;
             }
             // Only a set that changed is packed again; one nobody touched keeps its rows.
