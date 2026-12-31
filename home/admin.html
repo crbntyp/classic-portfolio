@@ -1728,7 +1728,10 @@ async function mountCase(root, item, onCover) {
             </span>`).join('')}
         </div>
         ${caption}
-        <div class="field-actions"><span class="btn file-btn">Add to this set<input type="file" accept="image/jpeg,image/png,image/webp" multiple data-into="${i}"></span></div>
+        <div class="field-actions">
+          <span class="btn file-btn">Add to this set<input type="file" accept="image/jpeg,image/png,image/webp" multiple data-into="${i}"></span>
+          <button class="btn ${block.phones ? 'is-on' : ''}" type="button" data-phones="${i}" aria-pressed="${Boolean(block.phones)}" title="For app and phone screenshots">Show in phones</button>
+        </div>
       </div>`;
     return `<span class="note">A video, ${escape(block.url)}</span>`;
   };
@@ -1856,7 +1859,7 @@ async function mountCase(root, item, onCover) {
 
     const button = event.target.closest('button');
     if (!button) return;
-    const { move, by, remove, drop, n, cover } = button.dataset;
+    const { move, by, remove, drop, n, cover, phones } = button.dataset;
     if ('addText' in button.dataset) {
       insert([{ type: 'text', html: '' }]);
       list.querySelector(`[data-text="${picked}"]`).focus();
@@ -1876,6 +1879,11 @@ async function mountCase(root, item, onCover) {
       const left = blocks[drop].rows.flat().filter((_, at) => at !== Number(n));
       if (left.length) { blocks[drop].rows = [left]; blocks[drop].repack = true; }
       else { blocks.splice(drop, 1); picked = null; }
+      touch();
+      draw();
+    } else if (phones !== undefined) {
+      blocks[phones].phones = !blocks[phones].phones;
+      blocks[phones].repack = true;
       touch();
       draw();
     } else if (cover !== undefined) {

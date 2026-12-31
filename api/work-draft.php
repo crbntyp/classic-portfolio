@@ -57,12 +57,12 @@ if (!empty($draft['ref'])) {
 $ref = $existing ? $draft['ref'] : workRef($mysqli, $title);
 
 $stored = [];
-$picture = static function (string $name) use ($dir, $ref, &$stored): array {
+$picture = static function (string $name, int $widest = WORK_LARGE) use ($dir, $ref, &$stored): array {
     $path = realpath("{$dir}/{$name}");
     if (!$path || !str_starts_with($path, $dir . '/')) {
         stop("no picture called {$name} in the folder.");
     }
-    return $stored[$path] ??= storeWorkImage($path, $ref);
+    return $stored[$path] ??= storeWorkImage($path, $ref, $widest);
 };
 
 try {
@@ -74,13 +74,15 @@ try {
         } elseif (isset($block['image'])) {
             $blocks[] = ['type' => 'image', 'caption' => $caption] + $picture($block['image']);
         } elseif (isset($block['set'])) {
-            $blocks[] = ['type' => 'collection', 'rows' => [array_map($picture, $block['set'])], 'repack' => true, 'caption' => $caption];
+            $blocks[] = ['type' => 'collection', 'rows' => [array_map($picture, $block['set'])], 'repack' => true, 'phones' => !empty($block['phones']), 'caption' => $caption];
         } else {
             stop('a block has to have text, image or set.');
         }
     }
     $modules = json_encode(cleanModules($blocks), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     $cover = isset($draft['cover']) ? $picture($draft['cover'])['url'] : (reset($stored)['url'] ?? null);
+    // The strip across the top of the project, when the cover is the wrong shape for it.
+    $banner = isset($draft['banner']) ? $picture($draft['banner'], WORK_BANNER)['url'] : $cover;
 } catch (InvalidArgumentException | RuntimeException $e) {
     stop($e->getMessage());
 }
@@ -96,7 +98,7 @@ $row = [
     'features' => $joined('features', "\n"),
     'live_url' => trim((string) ($draft['live_url'] ?? '')) ?: null,
     'cover_url' => $cover ? workImage($cover, true) : null,
-    'cover_large_url' => $cover,
+    'cover_large_url' => $banner,
     'modules' => $modules,
 ];
 

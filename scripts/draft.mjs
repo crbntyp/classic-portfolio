@@ -31,7 +31,7 @@ let draft;
 try { draft = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { fail(`draft.json: ${e.message}`); }
 
 // Only what the draft names is sent, whatever else is in the folder.
-const pictures = [...new Set([draft.cover, ...(draft.blocks ?? []).flatMap((b) => b.set ?? b.image ?? [])].filter(Boolean))];
+const pictures = [...new Set([draft.cover, draft.banner, ...(draft.blocks ?? []).flatMap((b) => b.set ?? b.image ?? [])].filter(Boolean))];
 for (const key of ['title', 'kind', 'intro']) if (!draft[key]?.trim()) fail(`it needs ${key}`);
 if (!pictures.length) fail('it needs at least one picture');
 for (const name of pictures) {

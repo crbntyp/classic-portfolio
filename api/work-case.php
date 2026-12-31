@@ -7,7 +7,10 @@
  *   {type: "text",       html}
  *   {type: "image",      url, width, height, caption}
  *   {type: "collection", rows: [[{url, width, height, flex}]], caption}
+ *   {type: "collection", phones: true, rows: [[{url, width, height, bar?}]], caption}
  *   {type: "video",      url, poster}
+ *
+ * A set with phones is drawn as iPhones holding those screenshots.
  *
  * Every picture is a file in uploads/work, in two sizes: <name>.webp at up to
  * 2400 wide, and small/<name>.webp at up to 900 for grids.
@@ -17,6 +20,8 @@ const WORK_DIR = __DIR__ . '/../uploads/work';
 const WORK_URL = '/portfolio/uploads/work';
 const WORK_LARGE = 2400;
 const WORK_SMALL = 900;
+// Edge to edge on the project page, so twice the width of a big monitor.
+const WORK_BANNER = 4096;
 
 /*
  * How wide a row of a set is. A square is 260 units, so five to a row; the
@@ -70,6 +75,23 @@ function packSet(array $items): array
     }
     unset($line);
     return $rows;
+}
+
+/**
+ * A screenshot for a phone. One the shape of an iPhone's whole screen has its
+ * status bar in it already. Anything else is a web page, so it also gets the
+ * colour of its top corner, for the page to draw a status bar in.
+ */
+function phoneScreen(array $picture): array
+{
+    $picture['url'] = workImage($picture['url'], true);
+    $ratio = $picture['height'] / $picture['width'];
+    if ($ratio < 2.1 || $ratio > 2.2) {
+        $image = str_starts_with($picture['url'], WORK_URL . '/')
+            ? @imagecreatefromwebp(WORK_DIR . substr($picture['url'], strlen(WORK_URL))) : false;
+        $picture['bar'] = sprintf('#%06x', $image ? imagecolorat($image, 2, 2) & 0xFFFFFF : 0);
+    }
+    return $picture;
 }
 
 /** Text is markup, so it is cut back to the tags that carry meaning, and no attributes but a link's address. */
@@ -133,6 +155,11 @@ function cleanModules(array $blocks): array
                     $rows[] = $line;
                 }
             }
+            if (!empty($block['phones']) && $rows) {
+                $screens = array_map(static fn($p) => phoneScreen($picture($p)), array_merge(...$rows));
+                $out[] = ['type' => 'collection', 'phones' => true, 'rows' => [$screens], 'caption' => $caption($block)];
+                continue;
+            }
             // Only a set that changed is packed again; one nobody touched keeps its rows.
             if (!empty($block['repack']) && $rows) {
                 $rows = packSet(array_merge(...$rows));
@@ -176,7 +203,7 @@ function workRef(mysqli $db, string $title): string
  * One uploaded picture into both sizes. Returns the block's fields, or throws
  * with the reason. The phone's own rotation is applied, since WebP drops it.
  */
-function storeWorkImage(string $path, string $ref): array
+function storeWorkImage(string $path, string $ref, int $widest = WORK_LARGE): array
 {
     $info = @getimagesize($path);
     $readers = [
@@ -191,7 +218,7 @@ function storeWorkImage(string $path, string $ref): array
     if ($info[0] * $info[1] > 36_000_000) {
         throw new InvalidArgumentException('That image is too big to work with. Keep it under 36 million pixels, about 6000 by 6000.');
     }
-    if ($info[1] * min(1, WORK_LARGE / $info[0]) > 16000) {
+    if ($info[1] * min(1, $widest / $info[0]) > 16000) {
         throw new InvalidArgumentException('That image is too tall. Cut it into two.');
     }
     ini_set('memory_limit', '512M');
@@ -214,7 +241,7 @@ function storeWorkImage(string $path, string $ref): array
     // Named for what is in it, so the same picture sent twice is one file.
     $name = substr(sha1_file($path), 0, 16) . '.webp';
     $size = [];
-    foreach ([WORK_LARGE => '', WORK_SMALL => 'small/'] as $max => $sub) {
+    foreach ([$widest => '', WORK_SMALL => 'small/'] as $max => $sub) {
         $copy = imagesx($image) > $max ? imagescale($image, $max, -1, IMG_BICUBIC) : $image;
         imagesavealpha($copy, true);
         if (!imagewebp($copy, "{$dir}/{$sub}{$name}", $sub ? 80 : 84)) {

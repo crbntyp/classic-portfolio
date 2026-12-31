@@ -190,7 +190,10 @@
   }
 
   function figureIn(el, delay) {
-    uncover(el, el.querySelector('img, video'), delay);
+    // Phones rise onto their backdrop; the zoom would be inside the first screen only.
+    var phones = el.querySelectorAll('.phone');
+    uncover(el, phones.length ? null : el.querySelector('img, video'), delay);
+    if (phones.length) gsap.from(phones, { y: 90, duration: 1.6, ease: EASE, stagger: 0.1, delay: delay, clearProps: 'transform' });
   }
 
   // Rows of a list, in a stagger, a screenful at a time.
