@@ -10,7 +10,8 @@
  *   ... --quick                                          small, rough renders to check a set
  *
  * To add a redesign:
- *   1. its photographs in SHOTS: one wide, one phone, with any steps to take first
+ *   1. its photographs in SHOTS: one wide, one phone and one full (the whole
+ *      desktop page, top to bottom), with any steps to take first
  *   2. its set in SETS, naming those two
  *   3. a colour and a function of the same name in desks3d.py
  *   4. ROW for the banner and CARD for the homepage, if it should be one of the
@@ -22,6 +23,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import gate from '../../_tools/browser-gate/gate.cjs';
 
 const SITE = 'https://crbntyp.com/tmtrvllr';
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -33,22 +35,51 @@ const scroll = (to) => `scrollTo({ top: ${to}, behavior: 'instant' })`;
 const slide = (find, value) => `const r = ${find}; r.value = ${value}; r.dispatchEvent(new Event('input', { bubbles: true }))`;
 const YEARS = `[...document.querySelectorAll('input[type=range]')].find((r) => +r.max === 30 || /year|time/i.test(r.id))`;
 
+// PSNI's "Were you there?" and its news are real appeals and arrests, which go out
+// of date and don't belong in a picture that stays up. The page is photographed
+// whole, with sample words in those places.
+const SAMPLE_APPEALS = `
+  const roads = ['Street', 'Road', 'Avenue', 'Parade', 'Terrace', 'Gardens', 'Park', 'Lane'];
+  const say = (at, text) => { at.textContent = text; };
+  const appeals = [...document.querySelectorAll('#appeals > li')];
+  const news = [...document.querySelectorAll('#headlines a')];
+  const near = [...document.querySelectorAll('#area .near')];
+  if (appeals.length !== roads.length || !news.length || !near.length) throw new Error('PSNI has changed: check its real appeals are still covered');
+  appeals.forEach((li, i) => {
+    const [when, what, ring] = li.querySelectorAll('p');
+    say(li.querySelector('a'), 'Sample ' + roads[i]);
+    say(li.querySelector('h3').lastChild, ' Town or village');
+    when.replaceChildren(...['Saturday 12 December', 'about 8.30pm'].map((t) => Object.assign(document.createElement('span'), { textContent: t })));
+    say(what, 'A line or two about what happened here.');
+    ring.innerHTML = 'Ring 101 and say <strong>1234 of 12/12/26</strong>';
+  });
+  news.forEach((a) => { say(a, 'A sample headline from the police newsroom'); say(a.nextElementSibling, '12 December'); });
+  const note = document.querySelector('.colophon p');
+  const real = /The witness appeals and headlines are real[^.]*\\./;
+  if (!real.test(note.innerHTML)) throw new Error('PSNI has changed: its footer no longer says the appeals are real');
+  note.innerHTML = note.innerHTML.replace(real, 'The witness appeals and headlines are samples.');
+  near.forEach((p, i) => { say(p.querySelector('a'), 'Sample ' + roads[i] + ', Belfast'); say(p.lastChild, ', Saturday 12 December'); });`;
+
 // Steps are run in the page, one after another. Nothing here presses a button that sends anything.
-// Left out on purpose: PSNI's "Were you there?", which shows real appeals for witnesses.
 const SHOTS = {
   'bus-wide': { site: 'dublin-bus' },
+  'bus-full': { site: 'dublin-bus', full: true },
   'bus-phone': { site: 'dublin-bus', phone: true },
   'menu-bus': { site: 'dublin-bus', phone: true, steps: [press('/menu/i')] },
   'books-wide': { site: 'easons' },
+  'books-full': { site: 'easons', full: true },
   'books-phone': { site: 'easons', phone: true },
   'menu-books': { site: 'easons', phone: true, steps: [`document.querySelector('#menu-btn').click()`] },
   'plates-wide': { site: 'henderson-foodservice' },
+  'plates-full': { site: 'henderson-foodservice', full: true },
   'plates-phone': { site: 'henderson-foodservice', phone: true, steps: [press('/Fish and chips/'), scroll(230)] },
   'menu-docket': { site: 'henderson-foodservice', phone: true, steps: [press('/menu/i')] },
   // Typing in the box would hide all but one of its links.
   'keys-wide': { site: 'psni' },
+  'keys-full': { site: 'psni', full: true, steps: [SAMPLE_APPEALS] },
   'keys-phone': { site: 'psni', phone: true, steps: [scroll(`document.querySelector('#phone').getBoundingClientRect().top + scrollY - 150`)] },
   'houses-wide': { site: 'ptsb', steps: [slide(YEARS, 'r.max * 0.66')] },
+  'houses-full': { site: 'ptsb', full: true, steps: [slide(YEARS, 'r.max * 0.66')] },
   'houses-phone': { site: 'ptsb', phone: true, steps: [slide(YEARS, 'r.max * 0.66'), scroll(178)] },
 };
 const SETS = ['bus', 'books', 'plates', 'keys', 'houses'];
@@ -56,8 +87,8 @@ const SETS = ['bus', 'books', 'plates', 'keys', 'houses'];
 const ROW = ['bus', 'books', 'keys', 'plates', 'houses'];
 // The homepage card shows the middle three of these, the friendliest in the centre.
 const CARD = ['bus', 'books', 'plates', 'keys', 'houses'];
-// Shown on the page as they are, in phones the site draws.
-const FLAT = ['menu-bus', 'menu-books', 'menu-docket'];
+// Shown on the page as they are: the menus in phones the site draws, and each whole page under its iMac.
+const FLAT = ['menu-bus', 'menu-books', 'menu-docket', ...SETS.map((s) => `${s}-full`)];
 
 const fail = (why) => { console.error(`redesigns: ${why}`); process.exit(1); };
 const quick = process.argv.includes('--quick');
@@ -87,7 +118,7 @@ const withClock = (png) => `
 
 async function shoot(list) {
   const profile = mkdtempSync(join(tmpdir(), 'redesigns-'));
-  const chrome = spawn(CHROME, ['--headless=new', '--use-angle=metal', '--remote-debugging-port=0', '--no-first-run', '--hide-scrollbars', `--user-data-dir=${profile}`], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const chrome = gate.startSync(() => spawn(CHROME, ['--headless=new', '--use-angle=metal', '--remote-debugging-port=0', '--no-first-run', '--hide-scrollbars', `--user-data-dir=${profile}`], { stdio: ['ignore', 'ignore', 'pipe'] }));
   const closed = new Promise((done) => chrome.on('exit', done));
   const problems = [];
   try {
@@ -103,20 +134,26 @@ async function shoot(list) {
     const send = (method, params = {}, sessionId) => new Promise((done) => { waiting.set(++id, done); socket.send(JSON.stringify({ id, method, params, sessionId })); });
 
     const take = async (name) => {
-      const { site, phone, steps = [] } = SHOTS[name];
+      const { site, phone, full, steps = [] } = SHOTS[name];
       const { targetId } = await send('Target.createTarget', { url: 'about:blank', newWindow: true });
       const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
       const tab = (method, params) => send(method, params, sessionId);
-      const size = (height, mobile) => tab('Emulation.setDeviceMetricsOverride', { width: phone ? 390 : 1600, height, deviceScaleFactor: phone ? 3 : 2, mobile });
+      const size = (height, mobile) => tab('Emulation.setDeviceMetricsOverride', { width: phone ? 390 : 1600, height, deviceScaleFactor: phone ? 3 : full ? 1.5 : 2, mobile }); // the site keeps 2400 across, which is 1600 at 1.5
       const run = async (code) => {
         const r = await tab('Runtime.evaluate', { expression: `(async () => { ${code} })()`, awaitPromise: true });
         if (r.exceptionDetails) problems.push(`${name}: ${r.exceptionDetails.exception?.description?.split('\n')[0]}`);
       };
-      const picture = async () => (await tab('Page.captureScreenshot', { format: 'png' })).data;
+      const picture = async () => {
+        if (!full) return (await tab('Page.captureScreenshot', { format: 'png' })).data;
+        const { cssContentSize: { width, height } } = await tab('Page.getLayoutMetrics');
+        return (await tab('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width, height, scale: 1 } })).data;
+      };
       await tab('Page.enable');
       await size(phone ? 788 : 900, !!phone);
       if (phone) await tab('Emulation.setTouchEmulationEnabled', { enabled: true });
       await tab('Emulation.setFocusEmulationEnabled', { enabled: true });
+      // Things that arrive as you scroll are already there for a visitor who asks for less motion.
+      if (full) await tab('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
       await tab('Page.navigate', { url: `${SITE}/${site}/` });
       await wait(3500);
       for (const step of steps) { await run(step); await wait(2500); }
