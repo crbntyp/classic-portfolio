@@ -11,6 +11,7 @@
  */
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/work-case.php';
 
 /** Comma-separated in one column; a list everywhere else. */
 function tagList(?string $tags): array
@@ -24,7 +25,10 @@ function tagList(?string $tags): array
 /** First couple of sentences, stripped of markup, for a listing. */
 function excerpt(string $html, int $limit = 190): string
 {
-    $text = trim(preg_replace('/\s+/', ' ', strip_tags($html)));
+    // A heading and the paragraph after it are two things, so a space goes between
+    // them, and codes such as &nbsp; become the characters they stand for.
+    $plain = strip_tags(preg_replace('#</(p|h[1-6]|li|blockquote|div|figure|figcaption)>|<br\b[^>]*>#i', ' ', $html));
+    $text = trim(preg_replace('/\s+/u', ' ', html_entity_decode($plain, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
     if (mb_strlen($text) <= $limit) {
         return $text;
     }
@@ -57,7 +61,7 @@ if ($slug !== null) {
 }
 
 $result = $mysqli->query(
-    'SELECT title, slug, content, tags, created_at
+    'SELECT title, slug, content, tags, image, created_at
      FROM shrug_entries WHERE published = 1 ORDER BY created_at DESC, id DESC'
 );
 
@@ -68,6 +72,9 @@ while ($row = $result->fetch_assoc()) {
         'slug' => $row['slug'],
         'excerpt' => excerpt($row['content']),
         'tags' => tagList($row['tags']),
+        // blog-picture.php puts these here. A post can be without one for a while.
+        'image' => $row['image'] ?: null,
+        'imageSmall' => $row['image'] ? workImage($row['image'], true) : null,
         'published' => $row['created_at'],
         // Enough to say "a four minute read" without shipping the whole body.
         'words' => str_word_count(strip_tags($row['content'])),

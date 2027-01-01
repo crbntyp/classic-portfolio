@@ -317,6 +317,7 @@
       heading(tl, one('.page-head'), 0);
       liftIn(tl, all('.tag-bar > *'), 0.35, 0.025);
       batch(all('.post-row'), 0.08);
+      liftIn(tl, all('.stack'), 0.3);
     },
 
     post: function (tl) {
