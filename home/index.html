@@ -740,6 +740,11 @@
    * sits close; the buttons are a separate thought and get the air.
    */
   .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+  /* Under a picture it belongs to that picture, so it sits close, and the
+     longer gap comes after it, before the next one starts. */
+  .modules > .btn-row { justify-content: center; margin: 6px 0 42px; }
+  /* Room for the longest name on one line of a small phone. */
+  @media (max-width: 480px) { .modules > .btn-row > .btn { padding-inline: 12px; letter-spacing: 0.06em; } }
 
   .project-head .lede { margin-top: 8px; max-width: none; }
 
@@ -1753,6 +1758,9 @@ async function routeProject(id) {
   const intro = summary.intro?.trim();
 
   const body = modules.map((m) => {
+    // A block that is a link and nothing else is something to press, not to read.
+    const link = m.type === 'text' && m.html.match(/^\s*(<a\b[^>]*)>([^<]+)<\/a>\s*$/);
+    if (link) return `<div class="btn-row">${link[1]} class="btn btn-solid">${link[2]} ${icons.external}</a></div>`;
     if (m.type === 'text') return `<div class="module-text">${m.html}</div>`;
     if (m.type === 'image') return `<figure>
         <img class="module-image" src="${escape(m.url)}" alt="" loading="lazy">

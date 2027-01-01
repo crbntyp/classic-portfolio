@@ -308,7 +308,7 @@
       batch(all('.fact'), 0.08);
       onScroll(all('.modules > .module-text'), textIn);
       onScroll(all('.modules > figure'), figureIn, { hideAs: { clipPath: 'inset(100% 0% 0% 0%)' } });
-      onScroll(all('.modules > video, .empty'), blockIn);
+      onScroll(all('.modules > video, .modules > .btn-row, .empty'), blockIn);
       batch(all('.features, .feature-list li'), 0.05);
       batch(all('.pager a'), 0.1);
     },
